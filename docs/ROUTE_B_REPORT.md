@@ -73,6 +73,34 @@ overhead. Instructions were counted on sampled frames with a block hook (Thumb-1
 at the busiest moment on the slowest device; a full cafe (many customers, zombies, path finding) was not played. This is
 the first check of the compiled host: a save with a full cafe, timed per 10 s chunk on PC and on the phone.
 
+## The compiled host (2026-12-21, after the user chose route B)
+
+The C++ host (`runtime/host/` in the framework, driver in `host/zc_main.cpp`) runs the library through Dynarmic on
+this PC's x86-64 CPU and draws on its GPU. Build: `python runtime/host/build.py games/zombie-cafe/host
+games/zombie-cafe/build/host-win`; run: `build/host-win/zc_host.exe . --frames N [--taps ...] [--shots ...]`.
+
+| Check | Result (evidence B) |
+|---|---|
+| Dynarmic A32 on this library | ran everything from boot through the cafe: no interpreter fallback, no CPU exception, no unhandled import, no missing Java method |
+| Same as the spike | draws and vertices identical on all 400 boot frames and all 2,400 frames of the cafe script |
+| Pictures | match the spike's within filtering, except two spike bugs now visible: its painter ignored `GL_REPLACE` (chef's shirt yellow, white on the GPU, as the texture says) and drew the boot splash half black |
+| Repeatable | two runs: identical draws, vertices and import calls on 6,000 of 6,000 frames |
+
+Per 10 s chunk of game time (600 frames), each frame's fastest of 3-4 identical runs (the PC was about 40% busy with
+other programs), render plus buffer swap, vsync off:
+
+| Load | Median | p99 | Max | Frames over 16.7 ms |
+|---|---|---|---|---|
+| calm cafe (45 sprites) | 1.1-1.3 ms | under 2.5 ms | 12 ms | 0 |
+| busy: 16 customers (game's own popular-cafe average: 12) | 3.5-3.8 ms | 4.5-5.2 ms | 7.2 ms | 0 |
+| stress: 40 customers | 7.0-7.7 ms | 8.2-9.4 ms | 11.6 ms | 0 |
+| pile-up: 60 customers at a closed door | 9.7-10.5 ms | 11.2-12.9 ms | 14.7 ms | 0 |
+
+Host handlers (libc, GL, JNI) take 0.2-0.4 ms of a busy frame; the rest is the game's own code, about 0.17 ms per
+customer per frame. Boot to the first frame: 0.43 s. Screen changes stall once each (270-550 ms, twice in a boot) while the
+game decodes its pictures and Dynarmic compiles new code; not split yet. Verdict for the PC: **holds 60 fps with room to
+spare at every load tried.** The phone is next (same host, Dynarmic's arm64 backend).
+
 ## The import boundary (criterion 3: counted)
 
 | Boundary | Count | Guessable from names? |

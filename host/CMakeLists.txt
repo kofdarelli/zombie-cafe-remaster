@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(zc_host CXX C)
+set(CMAKE_CXX_STANDARD 20)
+if(NOT RB_HOST_DIR)
+    message(FATAL_ERROR "RB_HOST_DIR: the framework's runtime/host folder (runtime/host/build.py passes it)")
+endif()
+add_subdirectory(${RB_HOST_DIR} rbhost)
+add_executable(zc_host zc_main.cpp)
+target_link_libraries(zc_host PRIVATE rbhost)
+if(WIN32)
+    add_custom_command(TARGET zc_host POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                       $<TARGET_FILE:rb_zlib> $<TARGET_FILE_DIR:zc_host>)
+endif()

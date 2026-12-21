@@ -1,0 +1,339 @@
+// Zombie Cafe on the route B host: the original libZombieCafeAndroid.so (the user's own copy, read from
+// original/) runs through Dynarmic; this file is the game's Java half: the CC_Android stand-ins and the
+// calls a phone's GLSurfaceView makes (CreateGame, resize, render each frame, touches, dialog answers).
+//
+//   zc_host <game folder> [--frames N] [--shots f,f] [--taps "f:x,y;..."] [--name run] [--window]
+//           [--spawn F,K,N[,B]] [--chunk 600] [--play] [--trace F]   (F: write every import call of that frame's render)
+//
+// Writes build/host/<name>.json (per-frame timings and draw counts) and PNG screenshots. Silent: sounds are
+// recorded, never played. The window opens on the second monitor when there is one.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <thread>
+
+#include "gles.h"
+#include "jni.h"
+#include "machine.h"
+
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define MKDIR(p) mkdir(p, 0755)
+#endif
+
+using namespace rb;
+using Clock = std::chrono::steady_clock;
+static const std::string PKG = "com/capcom/zombiecafeandroid/CC_Android.";
+static const std::string J = "Java_com_capcom_zombiecafeandroid_";
+
+static std::vector<u8> slurp(const std::string& p) {
+    std::ifstream f(p, std::ios::binary);
+    if (!f) throw Error("cannot read " + p);
+    return {std::istreambuf_iterator<char>(f), {}};
+}
+
+struct Args {
+    std::string game, name = "run";
+    int frames = 600, chunk = 600, trace = -1;
+    std::set<int> shots;
+    std::vector<std::string> peek;   // symbols whose first bytes are printed at the end (game constants)
+    std::map<int, std::vector<std::pair<float, float>>> taps;
+    bool window = true, play = false, busy = false;
+    int spawn_from = -1, spawn_every = 30, spawn_max = 0, spawn_arg = 1, open_at = -1, tutorial_steps = 90;
+    int w = 480, h = 320;
+};
+
+static Args parse(int argc, char** argv) {
+    Args a;
+    if (argc < 2) throw Error("usage: zc_host <game folder> [options]");
+    a.game = argv[1];
+    for (int i = 2; i < argc; i++) {
+        std::string k = argv[i];
+        auto next = [&]() -> std::string { if (i + 1 >= argc) throw Error(k + " needs a value"); return argv[++i]; };
+        if (k == "--frames") a.frames = std::stoi(next());
+        else if (k == "--name") a.name = next();
+        else if (k == "--chunk") a.chunk = std::stoi(next());
+        else if (k == "--trace") a.trace = std::stoi(next());
+        else if (k == "--play") a.play = true;
+        else if (k == "--busy") a.busy = true;
+        else if (k == "--peek") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) a.peek.push_back(t); }
+        else if (k == "--open") a.open_at = std::stoi(next());   // at frame F: every tutorial step done, cafe door open
+        else if (k == "--spawn") {   // F,K,N[,B]: from frame F, every K frames, up to N calls of GameStateCafe::spawnCustomer(B)
+            std::string v = next(); std::sscanf(v.c_str(), "%d,%d,%d,%d", &a.spawn_from, &a.spawn_every, &a.spawn_max, &a.spawn_arg);
+        }
+        else if (k == "--shots") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) if (!t.empty()) a.shots.insert(std::stoi(t)); }
+        else if (k == "--taps") {
+            std::stringstream s(next()); std::string t;
+            while (std::getline(s, t, ';')) {
+                if (t.empty()) continue;
+                int f; float x, y;
+                if (std::sscanf(t.c_str(), "%d:%f,%f", &f, &x, &y) == 3) a.taps[f].push_back({x, y});
+            }
+        } else throw Error("unknown option " + k);
+    }
+    return a;
+}
+
+// ---------------------------------------------------------------- the Java half: CC_Android stand-ins
+struct Java {
+    JavaVM& vm; Files& fs;
+    std::map<std::string, i64> iprefs; std::map<std::string, std::string> sprefs;
+    std::vector<std::vector<std::string>> dialogs;
+    std::vector<std::string> sounds;
+
+    std::vector<u8>* asset(const std::string& p0, std::vector<u8>& buf) {
+        std::string p = p0; while (!p.empty() && p[0] == '/') p.erase(0, 1);
+        if (fs.read(p, buf) || fs.read("assets/" + p, buf)) return &buf;
+        return nullptr;
+    }
+    void install() {
+        auto& M = vm.methods;
+        auto S = [this](JArg a) { return vm.text(a.h); };
+        // files: the game's own data files (assets) and its saves (in memory, plus build/host/<name>_save when set)
+        M[PKG + "fromNative_doesFileExist"] = [this, S](JavaVM&, std::vector<JArg>& a) { std::vector<u8> b; return JavaVM::I(asset(S(a[0]), b) != nullptr); };
+        M[PKG + "fromNative_fileGetSize"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            std::vector<u8> b; return JavaVM::I(asset(S(a[0]), b) ? i64(b.size()) : -1);
+        };
+        M[PKG + "fromNative_fileRead"] = [this, S](JavaVM& v, std::vector<JArg>& a) {
+            std::vector<u8> b; if (!asset(S(a[0]), b)) return JArg{}; return v.B(std::move(b));
+        };
+        M[PKG + "fromNative_fileWrite"] = [this, S](JavaVM& v, std::vector<JArg>& a) {
+            auto o = v.obj(a.back().h); fs.write(S(a[0]), o ? o->bytes : std::vector<u8>{}); return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_fileDelete"] = [this, S](JavaVM&, std::vector<JArg>& a) { fs.remove(S(a[0])); return JavaVM::I(1); };
+        M[PKG + "fromNative_fileRename"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            std::vector<u8> b; if (fs.read(S(a[0]), b)) { fs.write(S(a[1]), b); fs.remove(S(a[0])); } return JavaVM::I(1);
+        };
+        // options (SharedPreferences)
+        M[PKG + "fromNative_CCOptionsInit"] = [](JavaVM&, std::vector<JArg>&) { return JArg{}; };
+        for (auto n : {"Int", "Bool", "UInt", "UInt64"}) {
+            M[PKG + "fromNative_CCOptionsGet" + n] = [this, S](JavaVM&, std::vector<JArg>& a) {
+                auto it = iprefs.find(S(a[0])); return JavaVM::I(it == iprefs.end() ? a[1].i : it->second);
+            };
+            M[PKG + "fromNative_CCOptionsSet" + n] = [this, S](JavaVM&, std::vector<JArg>& a) { iprefs[S(a[0])] = a[1].i; return JArg{}; };
+        }
+        M[PKG + "fromNative_CCOptionsGetFloat"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            auto it = iprefs.find(S(a[0])); double d; if (it == iprefs.end()) return JavaVM::F(a[1].d);
+            std::memcpy(&d, &it->second, 8); return JavaVM::F(d);
+        };
+        M[PKG + "fromNative_CCOptionsSetFloat"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            i64 v; std::memcpy(&v, &a[1].d, 8); iprefs[S(a[0])] = v; return JArg{};
+        };
+        M[PKG + "fromNative_CCOptionsSetString"] = [this, S](JavaVM&, std::vector<JArg>& a) { sprefs[S(a[0])] = S(a[1]); return JArg{}; };
+        M[PKG + "fromNative_CCOptionsGetString"] = [this, S](JavaVM& v, std::vector<JArg>& a) {
+            auto it = sprefs.find(S(a[0])); if (it == sprefs.end() && !a[1].h) return JArg{};
+            return text_bytes(v, it == sprefs.end() ? S(a[1]) : it->second);
+        };
+        // time: as the spike answered (a fixed day), so runs repeat
+        M[PKG + "fromNative_CCSecondsSince1970"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1734800000); };
+        M[PKG + "fromNative_GetDate"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(0); };
+        M[PKG + "fromNative_GetDateString"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "2026-12-21"); };
+        // device
+        for (auto n : {"GetGraphicSet", "GetAndroidDevice", "IsAmazon", "IsKindle", "IsConnected", "Connected", "LoggedIn",
+                       "isEffectPlaying", "isMusicPlaying"})
+            M[PKG + "fromNative_" + n] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(0); };
+        M[PKG + "fromNative_GetDeviceID"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "0000000000000000"); };
+        M[PKG + "fromNative_GetAndroidID"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "0000000000000000"); };
+        M[PKG + "fromNative_GetProductID"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "zombiecafe"); };
+        M[PKG + "fromNative_GetCountryCode"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "US"); };
+        // sound: recorded, not played (tests are silent)
+        for (auto n : {"initSound", "SoundsLoaded", "setEffectVolume", "setMusicVolume", "stopEffect", "Facebook2", "showDialog",
+                       "freeDialog", "UpdateWidget", "ProgressBar"})
+            M[PKG + "fromNative_" + n] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1); };
+        M[PKG + "fromNative_loadEffect"] = [this, S](JavaVM&, std::vector<JArg>& a) { sounds.push_back("load " + S(a[1])); return JavaVM::I(1); };
+        M[PKG + "fromNative_loadMusic"] = [this, S](JavaVM&, std::vector<JArg>& a) { sounds.push_back("music " + S(a[1])); return JavaVM::I(1); };
+        M[PKG + "fromNative_startEffect"] = [this](JavaVM&, std::vector<JArg>& a) { sounds.push_back("play " + std::to_string(a[0].i)); return JavaVM::I(1); };
+        // dialogs: remembered; the driver answers the first button next frame
+        M[PKG + "fromNative_initDialog"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            std::vector<std::string> d = {std::to_string(a[0].i)};
+            for (size_t i = 1; i < a.size(); i++) d.push_back(S(a[i]));
+            dialogs.push_back(d); return JArg{};
+        };
+        M[PKG + "fromNative_initDialogNoCallBack"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            std::vector<std::string> d = {"nocallback"};
+            for (size_t i = 1; i < a.size(); i++) d.push_back(S(a[i]));
+            dialogs.push_back(d); return JArg{};
+        };
+    }
+    // a Java byte[] holding text plus its NUL, readable both as a String and as an array
+    static JArg text_bytes(JavaVM& v, const std::string& s) {
+        auto o = std::make_shared<JObj>(); o->kind = JObj::Bytes; o->s = s; o->bytes.assign(s.begin(), s.end()); o->bytes.push_back(0);
+        JArg r; r.h = v.ref(o); return r;
+    }
+};
+
+static std::string jstr(const std::string& s) {
+    std::string o = "\"";
+    for (char c : s) { if (c == '"' || c == '\\') o += '\\'; if (u8(c) >= 32) o += c; }
+    return o + "\"";
+}
+
+static double pct(std::vector<double> v, double p) {
+    if (v.empty()) return 0;
+    std::sort(v.begin(), v.end());
+    return v[std::min(v.size() - 1, size_t(p * (v.size() - 1) + 0.5))];
+}
+
+int main(int argc, char** argv) {
+    try {
+        Args a = parse(argc, argv);
+        std::string G = a.game, out = G + "/build/host";
+        MKDIR((G + "/build").c_str()); MKDIR(out.c_str());
+        auto t0 = Clock::now();
+        Machine m;
+        m.clock_us = 1356998400LL * 1000000;            // the oracle's FakeClock start (2013-01-01), as the spike
+        auto& fs = files(m);
+        std::string assets = G + "/original/unpacked/assets", raw = G + "/original/unpacked/res/raw";
+        fs.roots = {{"assets/", assets}, {"", assets}, {"res/raw/", raw}};
+        install_libc(m);
+        install_zlib(m);
+        JavaVM vm(m);
+        Java java{vm, fs};
+        java.install();
+        Window win;
+        if (a.window && !win.open(a.w, a.h, "Zombie Cafe (route B host)")) throw Error("no GL window");
+        GLES gl(m);
+        gl.install();
+        m.load(slurp(G + "/original/unpacked/lib/armeabi/libZombieCafeAndroid.so"), 0, "libZombieCafeAndroid.so");
+        m.link();
+        m.init();
+        // the live cafe screen, seen when the game ticks its customers (probe: the code runs unchanged)
+        u32 cafe_state = 0;
+        u32 cafe = 0, tutorial = 0;
+        if (a.spawn_from >= 0 || a.open_at >= 0) {
+            m.probe("_ZN13GameStateCafe13tickCustomersEl", [&cafe_state](Machine& m) { cafe_state = m.arg(0); });
+            m.probe("_ZN4Cafe4tickEl", [&cafe](Machine& m) { cafe = m.arg(0); });
+            m.probe("_ZN14TutorialSystem4tickEl", [&tutorial](Machine& m) { tutorial = m.arg(0); });
+        }
+        int spawned = 0;
+        m.call("JNI_OnLoad", {vm.vm, 0});
+        auto act = std::make_shared<JObj>(); act->s = "ZombieCafeAndroid activity";
+        u32 activity = vm.ref(act);
+        auto f2u = [](float f) { u32 v; std::memcpy(&v, &f, 4); return v; };
+        m.call(J + "CapcomRenderer_CreateGame", {vm.env, activity, 0, u32(a.w), u32(a.h), f2u(1.0f), f2u(1.0f)});
+        gl.surface_changed(a.w, a.h);
+        m.call(J + "SmurfsRenderer_resize", {vm.env, activity, u32(a.w), u32(a.h)});
+        double boot_s = std::chrono::duration<double>(Clock::now() - t0).count();
+        std::printf("boot: %.2f s (load, constructors, JNI_OnLoad, CreateGame)\n", boot_s);
+
+        struct Row { int frame; double wall, host, swap; int draws, verts; u64 imports; };
+        std::vector<Row> rows;
+        std::map<int, std::vector<std::pair<float, float>>> ups;
+        size_t answered = 0;
+        std::string stop;
+        auto render_start = Clock::now();
+        for (int f = 0; a.play || f < a.frames; f++) {
+            if (a.window && !win.pump()) break;
+            for (auto& [x, y] : a.taps[f]) {
+                m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(x), f2u(y)});
+                ups[f + 4].push_back({x, y});
+            }
+            for (auto& [x, y] : ups[f]) m.call(J + "ZombieCafeAndroid_mouseUp", {vm.env, activity, f2u(x), f2u(y)});
+            ups.erase(f);
+            // touches from the window: down now, up on a later frame (the game keeps one pending touch per frame)
+            for (auto& t : win.touches) {
+                if (t.down) m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(t.x), f2u(t.y)});
+                else ups[f + 1].push_back({t.x, t.y});
+            }
+            win.touches.clear();
+            if (java.dialogs.size() > answered) {
+                auto& d = java.dialogs[answered++];
+                std::printf("frame %d: dialog \"%s\" -> answered\n", f, d.size() > 1 ? d[1].c_str() : "");
+                if (d[0] != "nocallback") m.call(J + "ZombieCafeAndroid_DialogCallBack", {vm.env, activity, 0});
+            }
+            if (f == a.open_at) {   // the game's own setters: TutorialSystem::setTutorialCompleted, Cafe::setDoorOpen
+                std::printf("frame %d: tutorial %08x, cafe %08x: steps done, door open\n", f, tutorial, cafe);
+                if (tutorial) for (int i = 0; i < a.tutorial_steps; i++) m.call("_ZN14TutorialSystem20setTutorialCompletedEh", {tutorial, u32(i)});
+                if (cafe) m.call("_ZN4Cafe11setDoorOpenEbb", {cafe, 1, 0});
+            }
+            if (a.spawn_from >= 0 && f >= a.spawn_from && spawned < a.spawn_max && (f - a.spawn_from) % a.spawn_every == 0) {
+                if (!cafe_state) std::printf("frame %d: no cafe screen yet, no customer spawned\n", f);
+                else { m.call("_ZN13GameStateCafe13spawnCustomerEb", {cafe_state, u32(a.spawn_arg)}); spawned++; }
+            }
+            gl.new_frame();
+            double h0 = m.host_seconds; u64 s0 = m.svc_count;
+            auto tf = Clock::now();
+            if (f == a.trace) m.trace = std::fopen((out + "/" + a.name + "_trace.txt").c_str(), "w");
+            m.call(J + "CapcomRenderer_render", {vm.env, activity, 16});
+            auto tr = Clock::now();
+            if (m.trace) { std::fclose(m.trace); m.trace = nullptr; }
+            if (a.shots.count(f)) {
+                char p[512]; std::snprintf(p, sizeof p, "%s/%s_f%04d.png", out.c_str(), a.name.c_str(), f);
+                gl.screenshot(p, a.w, a.h);
+                std::printf("frame %d: screenshot, %d draws\n", f, gl.frame_draws);
+            }
+            win.swap();
+            auto ts = Clock::now();
+            m.clock_us += 16667;
+            rows.push_back({f, std::chrono::duration<double, std::milli>(tr - tf).count(), (m.host_seconds - h0) * 1000,
+                            std::chrono::duration<double, std::milli>(ts - tr).count(), gl.frame_draws, gl.frame_verts,
+                            m.svc_count - s0});
+            if (f % 600 == 0)
+                std::printf("frame %d: render %.2f ms (host %.2f ms, %llu calls), swap %.2f ms, %d draws\n", f, rows.back().wall,
+                            rows.back().host, (unsigned long long)rows.back().imports, rows.back().swap, gl.frame_draws);
+            if (a.play) {   // real time: hold 60 frames per second
+                auto due = render_start + std::chrono::microseconds(i64(f + 1) * 16667);
+                std::this_thread::sleep_until(due);
+            }
+        }
+        double total_s = std::chrono::duration<double>(Clock::now() - render_start).count();
+
+        // ---- report: per 10 s chunk of game time (600 frames), the frame cost median, p99 and max
+        std::ostringstream js;
+        js << "{\n \"name\": " << jstr(a.name) << ", \"size\": [" << a.w << ", " << a.h << "], \"boot_s\": " << boot_s
+           << ", \"frames\": " << rows.size() << ", \"run_s\": " << total_s << ",\n \"chunks\": [";
+        for (size_t c = 0; c * a.chunk < rows.size(); c++) {
+            std::vector<double> tot, ren, host; int dmax = 0;
+            for (size_t i = c * a.chunk; i < std::min(rows.size(), (c + 1) * a.chunk); i++) {
+                tot.push_back(rows[i].wall + rows[i].swap); ren.push_back(rows[i].wall); host.push_back(rows[i].host);
+                dmax = std::max(dmax, rows[i].draws);
+            }
+            int over = 0; for (double t : tot) over += t > 16.667;
+            char b[400];
+            std::snprintf(b, sizeof b, "%s\n  {\"from\": %zu, \"render_ms_median\": %.3f, \"render_ms_p99\": %.3f, \"render_ms_max\": %.3f, "
+                          "\"frame_ms_median\": %.3f, \"frame_ms_p99\": %.3f, \"frame_ms_max\": %.3f, \"host_ms_median\": %.3f, "
+                          "\"frames_over_16_7ms\": %d, \"draws_max\": %d}", c ? "," : "", c * a.chunk, pct(ren, .5), pct(ren, .99),
+                          pct(ren, 1), pct(tot, .5), pct(tot, .99), pct(tot, 1), pct(host, .5), over, dmax);
+            js << b;
+            std::printf("chunk %zu: frame median %.2f ms, p99 %.2f, max %.2f; render median %.2f; over 16.7 ms: %d; draws max %d\n",
+                        c, pct(tot, .5), pct(tot, .99), pct(tot, 1), pct(ren, .5), over, dmax);
+        }
+        js << "\n ],\n \"errors\": [";
+        for (size_t i = 0; i < m.errors.size() && i < 50; i++) js << (i ? ", " : "") << jstr(m.errors[i]);
+        js << "],\n \"unknown_imports\": {";
+        { bool first = true; for (auto& [k, v] : m.unknown) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
+        js << "},\n \"jni_missing\": {";
+        { bool first = true; for (auto& [k, v] : vm.missing) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
+        js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"sounds\": " << java.sounds.size() << ", \"textures_uploaded\": " << gl.tex_uploads
+           << ", \"heap_used\": " << m.heap_used() << ", \"live_java_objects\": " << vm.live() << ", \"stop\": " << jstr(stop) << ",\n \"rows\": [";
+        for (size_t i = 0; i < rows.size(); i++) {
+            char b[200];
+            std::snprintf(b, sizeof b, "%s\n  [%d, %.3f, %.3f, %.3f, %d, %d, %llu]", i ? "," : "", rows[i].frame, rows[i].wall, rows[i].host,
+                          rows[i].swap, rows[i].draws, rows[i].verts, (unsigned long long)rows[i].imports);
+            js << b;
+        }
+        js << "\n ],\n \"row_fields\": [\"frame\", \"render_ms\", \"host_ms\", \"swap_ms\", \"draws\", \"verts\", \"imports\"]\n}\n";
+        std::ofstream(out + "/" + a.name + ".json") << js.str();
+        std::printf("errors: %zu, unknown imports: %zu, jni missing: %zu -> %s/%s.json\n", m.errors.size(), m.unknown.size(),
+                    vm.missing.size(), out.c_str(), a.name.c_str());
+        for (size_t i = 0; i < m.errors.size() && i < 10; i++) std::printf("  %s\n", m.errors[i].c_str());
+        for (auto& sname : a.peek) {
+            auto it = m.sym.find(sname);
+            if (it == m.sym.end()) { std::printf("peek %s: no such symbol\n", sname.c_str()); continue; }
+            u32 ad = it->second;
+            std::printf("peek %s @%08x: u8 %u  i16 %d  i32 %d  f32 %g\n", sname.c_str(), ad, m.r8(ad), (int)(short)m.r16(ad), (int)m.r32(ad), m.rf(ad));
+        }
+        win.close();
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "STOPPED: %s\n", e.what());
+        return 1;
+    }
+}
