@@ -1,0 +1,33 @@
+[game]
+name = "zombie-cafe"
+title = "Zombie Cafe"
+created = "2026-12-21"
+
+[rights]
+holder = "Capcom"
+permission = true
+permission_note = "Confirmed by the user on 2026-12-20: Capcom permits this remaster of Zombie Cafe"
+applies_to = "zombie-cafe"
+own_copy = true
+
+[platforms]
+windows = true
+mac = false
+linux = false
+android = true
+ios = false
+
+[engine]
+name = "route-b"
+
+[source]
+apk = "original/zombie-cafe-zombiecafeandroid-1-1-2-0a.apk"
+sha256 = "b5d34585c295b8c04270683628fcbe459ff6df5fe4435f47cf79036fe275eba9"
+size = 29102791
+unpacked = "original/unpacked"
+file_count = 393
+abis = ["armeabi"]
+native_libs = ["libZombieCafeAndroid.so"]
+engine_hints = []
+service_hints = ["ads", "purchases", "sign-in / sharing", "sharing"]
+top_extensions = [".ogg:205", ".mid:114", ".png:45", ".xml:11", "(none):5", ".html:3", ".bin:2", ".ttf:1", ".arsc:1", ".dex:1", ".properties:1", ".so:1"]

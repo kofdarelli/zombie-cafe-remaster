@@ -1,0 +1,38 @@
+# The checks of one game. `python setup/new_game.py` copies this to games/<name>/checks.toml;
+# fill it in as the stages produce things worth checking (playbook 06).
+#
+#   python checks/run.py quick <game>     # about 1 minute: a few key levels/screens
+#   python checks/run.py full  <game>     # everything
+#
+# [[job]] fields
+#   name      unique; also the name of the job's own output folder
+#   tier      "quick" (runs in quick AND full) or "full" (full only)
+#   cmd       list of arguments (preferred), or one string (run through the shell)
+#   pass      regex that must match a line of the output (that line is shown as the evidence)
+#   fail      regex that fails the job even with exit code 0 (default: Traceback|FIRST DIVERGENCE, plus the
+#             script-error line each engine adapter declares)
+#   timeout   seconds before the job is killed and failed (default [settings] timeout)
+#   est       estimated seconds; longest jobs start first so the pool finishes sooner
+#   serial    true = needs a desktop or the whole machine: runs alone after the pool
+#   cwd, env  working folder (default: the game folder) and extra environment variables
+#
+# Placeholders in cmd/cwd/env:
+#   {python} {ffmpeg} {upscaler} tool paths from config (setup/config.py), and the tools of the engine adapters
+#                                (for example {godot} for engines/godot). {python} is the framework's one Python
+#                                (requirements.txt installed), and a cmd list that starts with a bare "python" is run with it too
+#   {game}                       the game folder        {root}  the framework folder
+#   {out}                        THIS job's own output folder; write every output file there, never to a
+#                                fixed name (parallel jobs overwrote each other's files once)
+#   {run}                        the run folder (all jobs)     {name}  the job name
+
+[settings]
+timeout = 600
+# jobs = 8                      # default: every CPU core
+
+# For example, with the Godot adapter (engines/godot): replay a level in the port and compare with the oracle's recording.
+# [[job]]
+# name    = "replay-level11"
+# tier    = "quick"
+# cmd     = ["{godot}", "--headless", "--audio-driver", "Dummy", "--path", "game", "-s", "res://tests/replay.gd", "--", "level11", "60", "{out}/port.jsonl"]
+# pass    = "^MATCH"
+# est     = 30

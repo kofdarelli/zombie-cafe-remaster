@@ -1,0 +1,16 @@
+# The game repo holds code, tools and notes only.
+# Originals, generated data and builds stay on this machine.
+original/
+assets_original/
+assets_hd/
+data/
+build/
+*.apk
+*.ipa
+*.so
+*.pck
+.check_lock_dir
+__pycache__/
+*.pyc
+# engine adapters' generated files
+.godot/
