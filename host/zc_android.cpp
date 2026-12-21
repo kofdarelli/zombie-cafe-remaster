@@ -1,0 +1,74 @@
+// Android entry: a NativeActivity (no Java code of ours) that runs the same driver as the PC build.
+// The game files live in the app's external files folder (pushed there from the user's own unpacked APK):
+//   <files>/original/unpacked/{lib/armeabi,assets,res/raw}
+// Options come from <files>/args.txt (the same words as on the PC command line). Everything the driver prints goes
+// to logcat under the tag zc_host; results are written to <files>/build/host/.
+#include <android/log.h>
+#include <android_native_app_glue.h>
+#include <pthread.h>
+#include <unistd.h>
+
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "gles.h"
+
+int zc_main(int argc, char** argv);
+
+static android_app* g_app = nullptr;
+static bool g_window = false;
+static int g_pipe[2];
+
+static void* log_thread(void*) {
+    char buf[1024]; std::string line;
+    ssize_t n;
+    while ((n = read(g_pipe[0], buf, sizeof buf)) > 0) {
+        for (ssize_t i = 0; i < n; i++) {
+            if (buf[i] == '\n') { __android_log_write(ANDROID_LOG_INFO, "zc_host", line.c_str()); line.clear(); }
+            else line += buf[i];
+        }
+    }
+    return nullptr;
+}
+
+static void on_cmd(android_app* app, int32_t cmd) {
+    if (cmd == APP_CMD_INIT_WINDOW) g_window = app->window != nullptr;
+    else if (cmd == APP_CMD_TERM_WINDOW) g_window = false;
+}
+
+static bool poll(int timeout_ms) {
+    int events; android_poll_source* src;
+    while (ALooper_pollOnce(timeout_ms, nullptr, &events, reinterpret_cast<void**>(&src)) >= 0) {
+        if (src) src->process(g_app, src);
+        if (g_app->destroyRequested) return false;
+        timeout_ms = 0;
+    }
+    return true;
+}
+
+void android_main(android_app* app) {
+    g_app = app;
+    app->onAppCmd = on_cmd;
+    setvbuf(stdout, nullptr, _IOLBF, 0); setvbuf(stderr, nullptr, _IONBF, 0);
+    pipe(g_pipe); dup2(g_pipe[1], 1); dup2(g_pipe[1], 2);
+    pthread_t t; pthread_create(&t, nullptr, log_thread, nullptr); pthread_detach(t);
+
+    while (!g_window) if (!poll(-1)) return;          // the window comes once the activity is on screen
+    std::string dir = app->activity->externalDataPath ? app->activity->externalDataPath : "";
+    std::vector<std::string> words = {"zc_host", dir};
+    std::ifstream f(dir + "/args.txt");
+    for (std::string w; f >> w;) words.push_back(w);
+    std::vector<char*> argv;
+    for (auto& w : words) argv.push_back(w.data());
+    std::printf("zc_host: game folder %s, %zu options\n", dir.c_str(), words.size() - 2);
+    rb::set_android_window(app->window, [] { return poll(0) && g_window; });
+    int rc = zc_main(int(argv.size()), argv.data());
+    std::printf("zc_host finished: %d\n", rc);
+    std::fflush(stdout);
+    usleep(200000);                                     // let the log thread drain
+    ANativeActivity_finish(app->activity);
+    while (poll(-1)) {}
+}

@@ -17,7 +17,7 @@
 #include <thread>
 
 #include "gles.h"
-#include "jni.h"
+#include "javavm.h"
 #include "machine.h"
 
 #ifdef _WIN32
@@ -46,6 +46,9 @@ struct Args {
     std::vector<std::string> peek;   // symbols whose first bytes are printed at the end (game constants)
     std::map<int, std::vector<std::pair<float, float>>> taps;
     bool window = true, play = false, busy = false;
+    bool pauses = false, fastmem = false;
+    int calibrate = -1;
+    double compile_us = 0;   // JIT compile cost per 4-byte word, when not calibrated in this run
     int spawn_from = -1, spawn_every = 30, spawn_max = 0, spawn_arg = 1, open_at = -1, tutorial_steps = 90;
     int w = 480, h = 320;
 };
@@ -63,6 +66,10 @@ static Args parse(int argc, char** argv) {
         else if (k == "--trace") a.trace = std::stoi(next());
         else if (k == "--play") a.play = true;
         else if (k == "--busy") a.busy = true;
+        else if (k == "--pauses") a.pauses = true;          // time picture loading (entry/return probes) and JIT compile work
+        else if (k == "--calibrate") a.calibrate = std::stoi(next());   // at frame F: drop all compiled code first
+        else if (k == "--fastmem") a.fastmem = true;
+        else if (k == "--compile-us") a.compile_us = std::stod(next());
         else if (k == "--peek") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) a.peek.push_back(t); }
         else if (k == "--open") a.open_at = std::stoi(next());   // at frame F: every tutorial step done, cafe door open
         else if (k == "--spawn") {   // F,K,N[,B]: from frame F, every K frames, up to N calls of GameStateCafe::spawnCustomer(B)
@@ -93,14 +100,16 @@ struct Java {
         if (fs.read(p, buf) || fs.read("assets/" + p, buf)) return &buf;
         return nullptr;
     }
+    long long size(const std::string& p0) {
+        std::string p = p0; while (!p.empty() && p[0] == '/') p.erase(0, 1);
+        long long n = fs.size(p); return n >= 0 ? n : fs.size("assets/" + p);
+    }
     void install() {
         auto& M = vm.methods;
         auto S = [this](JArg a) { return vm.text(a.h); };
         // files: the game's own data files (assets) and its saves (in memory, plus build/host/<name>_save when set)
-        M[PKG + "fromNative_doesFileExist"] = [this, S](JavaVM&, std::vector<JArg>& a) { std::vector<u8> b; return JavaVM::I(asset(S(a[0]), b) != nullptr); };
-        M[PKG + "fromNative_fileGetSize"] = [this, S](JavaVM&, std::vector<JArg>& a) {
-            std::vector<u8> b; return JavaVM::I(asset(S(a[0]), b) ? i64(b.size()) : -1);
-        };
+        M[PKG + "fromNative_doesFileExist"] = [this, S](JavaVM&, std::vector<JArg>& a) { return JavaVM::I(size(S(a[0])) >= 0); };
+        M[PKG + "fromNative_fileGetSize"] = [this, S](JavaVM&, std::vector<JArg>& a) { return JavaVM::I(size(S(a[0]))); };
         M[PKG + "fromNative_fileRead"] = [this, S](JavaVM& v, std::vector<JArg>& a) {
             std::vector<u8> b; if (!asset(S(a[0]), b)) return JArg{}; return v.B(std::move(b));
         };
@@ -181,13 +190,14 @@ static double pct(std::vector<double> v, double p) {
     return v[std::min(v.size() - 1, size_t(p * (v.size() - 1) + 0.5))];
 }
 
-int main(int argc, char** argv) {
+int zc_main(int argc, char** argv) {
     try {
         Args a = parse(argc, argv);
         std::string G = a.game, out = G + "/build/host";
         MKDIR((G + "/build").c_str()); MKDIR(out.c_str());
         auto t0 = Clock::now();
         Machine m;
+        m.fastmem = a.fastmem;
         m.clock_us = 1356998400LL * 1000000;            // the oracle's FakeClock start (2013-01-01), as the spike
         auto& fs = files(m);
         std::string assets = G + "/original/unpacked/assets", raw = G + "/original/unpacked/res/raw";
@@ -213,6 +223,7 @@ int main(int argc, char** argv) {
             m.probe("_ZN14TutorialSystem4tickEl", [&tutorial](Machine& m) { tutorial = m.arg(0); });
         }
         int spawned = 0;
+        double pic_s = 0; u64 pic_words = 0;
         m.call("JNI_OnLoad", {vm.vm, 0});
         auto act = std::make_shared<JObj>(); act->s = "ZombieCafeAndroid activity";
         u32 activity = vm.ref(act);
@@ -223,9 +234,12 @@ int main(int argc, char** argv) {
         double boot_s = std::chrono::duration<double>(Clock::now() - t0).count();
         std::printf("boot: %.2f s (load, constructors, JNI_OnLoad, CreateGame)\n", boot_s);
 
-        struct Row { int frame; double wall, host, swap; int draws, verts; u64 imports; };
+        struct Row { int frame; double wall, host, swap; int draws, verts; u64 imports, words; double pic; u64 pic_words; };
         std::vector<Row> rows;
         std::map<int, std::vector<std::pair<float, float>>> ups;
+        struct Stall { int frame; double render, host; u64 words; double picture, files, other; };
+        std::vector<Stall> stalls;
+        double us_per_word = a.compile_us;
         size_t answered = 0;
         std::string stop;
         auto render_start = Clock::now();
@@ -258,7 +272,9 @@ int main(int argc, char** argv) {
                 else { m.call("_ZN13GameStateCafe13spawnCustomerEb", {cafe_state, u32(a.spawn_arg)}); spawned++; }
             }
             gl.new_frame();
-            double h0 = m.host_seconds; u64 s0 = m.svc_count;
+            double h0 = m.host_seconds; u64 s0 = m.svc_count, cw0 = m.code_words, pw0 = pic_words; double p0 = pic_s;
+            if (f == a.calibrate) m.clear_code_cache();
+            std::vector<double> is0 = m.import_seconds;
             auto tf = Clock::now();
             if (f == a.trace) m.trace = std::fopen((out + "/" + a.name + "_trace.txt").c_str(), "w");
             m.call(J + "CapcomRenderer_render", {vm.env, activity, 16});
@@ -274,7 +290,26 @@ int main(int argc, char** argv) {
             m.clock_us += 16667;
             rows.push_back({f, std::chrono::duration<double, std::milli>(tr - tf).count(), (m.host_seconds - h0) * 1000,
                             std::chrono::duration<double, std::milli>(ts - tr).count(), gl.frame_draws, gl.frame_verts,
-                            m.svc_count - s0});
+                            m.svc_count - s0, m.code_words - cw0, (pic_s - p0) * 1000, pic_words - pw0});
+            if (a.pauses && rows.back().wall > 40) {   // a stall: keep where the host time went
+                Stall st{f, rows.back().wall, rows.back().host, rows.back().words, 0, 0, 0};
+                for (size_t i = 0; i < m.import_seconds.size(); i++) {
+                    double d = (m.import_seconds[i] - (i < is0.size() ? is0[i] : 0)) * 1000;
+                    const std::string& n = m.import_names[i];
+                    if (n == "inflate" || n == "inflateInit_" || n == "inflateReset" || n == "inflateEnd" || n == "crc32" || n == "glTexImage2D") st.picture += d;
+                    else if (n == "jni:CallStaticObjectMethodV" || n == "jni:CallStaticIntMethodV" || n == "jni:CallStaticBooleanMethodV") st.files += d;
+                }
+                stalls.push_back(st);
+            }
+            if (f == a.calibrate) {
+                std::vector<double> warm;
+                for (int k = 2; k <= 11 && int(rows.size()) > k; k++) warm.push_back(rows[rows.size() - k].wall);
+                std::sort(warm.begin(), warm.end());
+                double base = warm.empty() ? 0 : warm[warm.size() / 2];
+                if (rows.back().words) us_per_word = (rows.back().wall - base) * 1000 / double(rows.back().words);
+                std::printf("frame %d: all code dropped: %.1f ms against %.2f ms warm, %llu words -> %.2f us per word compiled\n", f,
+                            rows.back().wall, base, (unsigned long long)rows.back().words, us_per_word);
+            }
             if (f % 600 == 0)
                 std::printf("frame %d: render %.2f ms (host %.2f ms, %llu calls), swap %.2f ms, %d draws\n", f, rows.back().wall,
                             rows.back().host, (unsigned long long)rows.back().imports, rows.back().swap, gl.frame_draws);
@@ -285,10 +320,24 @@ int main(int argc, char** argv) {
         }
         double total_s = std::chrono::duration<double>(Clock::now() - render_start).count();
 
+        // ---- loading stalls split: JIT compile (words x cost), picture work on the host (inflate, crc32, texture upload),
+        //      file reading (the Java file stand-ins), the rest (the game's own code, libpng's filters included)
+        std::ostringstream sj;
+        for (size_t i = 0; i < stalls.size(); i++) {
+            auto& st = stalls[i];
+            double comp = st.words * us_per_word / 1000, other = st.render - comp - st.picture - st.files;
+            std::printf("stall frame %d: %.1f ms = compile %.1f (%llu words) + pictures %.1f + files %.1f + game code and rest %.1f\n", st.frame,
+                        st.render, comp, (unsigned long long)st.words, st.picture, st.files, other);
+            char b[300];
+            std::snprintf(b, sizeof b, "%s{\"frame\": %d, \"render_ms\": %.2f, \"compile_ms\": %.2f, \"code_words\": %llu, \"picture_ms\": %.2f, "
+                          "\"files_ms\": %.2f, \"rest_ms\": %.2f}", i ? ", " : "", st.frame, st.render, comp, (unsigned long long)st.words,
+                          st.picture, st.files, other);
+            sj << b;
+        }
         // ---- report: per 10 s chunk of game time (600 frames), the frame cost median, p99 and max
         std::ostringstream js;
         js << "{\n \"name\": " << jstr(a.name) << ", \"size\": [" << a.w << ", " << a.h << "], \"boot_s\": " << boot_s
-           << ", \"frames\": " << rows.size() << ", \"run_s\": " << total_s << ",\n \"chunks\": [";
+           << ", \"frames\": " << rows.size() << ", \"run_s\": " << total_s << ",\n \"compile_us_per_word\": " << us_per_word << ",\n \"stalls\": [" << sj.str() << "],\n \"chunks\": [";
         for (size_t c = 0; c * a.chunk < rows.size(); c++) {
             std::vector<double> tot, ren, host; int dmax = 0;
             for (size_t i = c * a.chunk; i < std::min(rows.size(), (c + 1) * a.chunk); i++) {
@@ -314,12 +363,13 @@ int main(int argc, char** argv) {
         js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"sounds\": " << java.sounds.size() << ", \"textures_uploaded\": " << gl.tex_uploads
            << ", \"heap_used\": " << m.heap_used() << ", \"live_java_objects\": " << vm.live() << ", \"stop\": " << jstr(stop) << ",\n \"rows\": [";
         for (size_t i = 0; i < rows.size(); i++) {
-            char b[200];
-            std::snprintf(b, sizeof b, "%s\n  [%d, %.3f, %.3f, %.3f, %d, %d, %llu]", i ? "," : "", rows[i].frame, rows[i].wall, rows[i].host,
-                          rows[i].swap, rows[i].draws, rows[i].verts, (unsigned long long)rows[i].imports);
+            char b[260];
+            std::snprintf(b, sizeof b, "%s\n  [%d, %.3f, %.3f, %.3f, %d, %d, %llu, %llu, %.3f, %llu]", i ? "," : "", rows[i].frame, rows[i].wall,
+                          rows[i].host, rows[i].swap, rows[i].draws, rows[i].verts, (unsigned long long)rows[i].imports,
+                          (unsigned long long)rows[i].words, rows[i].pic, (unsigned long long)rows[i].pic_words);
             js << b;
         }
-        js << "\n ],\n \"row_fields\": [\"frame\", \"render_ms\", \"host_ms\", \"swap_ms\", \"draws\", \"verts\", \"imports\"]\n}\n";
+        js << "\n ],\n \"row_fields\": [\"frame\", \"render_ms\", \"host_ms\", \"swap_ms\", \"draws\", \"verts\", \"imports\", \"code_words\", \"picture_ms\", \"picture_code_words\"]\n}\n";
         std::ofstream(out + "/" + a.name + ".json") << js.str();
         std::printf("errors: %zu, unknown imports: %zu, jni missing: %zu -> %s/%s.json\n", m.errors.size(), m.unknown.size(),
                     vm.missing.size(), out.c_str(), a.name.c_str());
@@ -337,3 +387,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+
+#ifndef __ANDROID__
+int main(int argc, char** argv) { return zc_main(argc, argv); }
+#endif
