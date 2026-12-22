@@ -41,6 +41,14 @@ static void on_cmd(android_app* app, int32_t cmd) {
     else if (cmd == APP_CMD_TERM_WINDOW) g_window = false;
 }
 
+static int32_t on_input(android_app*, AInputEvent* e) {
+    if (AInputEvent_getType(e) != AINPUT_EVENT_TYPE_MOTION) return 0;
+    int32_t act = AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK;
+    if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_UP)   // the game takes one finger
+        rb::android_touch(act == AMOTION_EVENT_ACTION_DOWN, AMotionEvent_getX(e, 0), AMotionEvent_getY(e, 0));
+    return 1;
+}
+
 static bool poll(int timeout_ms) {
     int events; android_poll_source* src;
     while (ALooper_pollOnce(timeout_ms, nullptr, &events, reinterpret_cast<void**>(&src)) >= 0) {
@@ -54,6 +62,7 @@ static bool poll(int timeout_ms) {
 void android_main(android_app* app) {
     g_app = app;
     app->onAppCmd = on_cmd;
+    app->onInputEvent = on_input;
     setvbuf(stdout, nullptr, _IOLBF, 0); setvbuf(stderr, nullptr, _IONBF, 0);
     pipe(g_pipe); dup2(g_pipe[1], 1); dup2(g_pipe[1], 2);
     pthread_t t; pthread_create(&t, nullptr, log_thread, nullptr); pthread_detach(t);
@@ -68,7 +77,16 @@ void android_main(android_app* app) {
     std::vector<char*> argv;
     for (auto& w : words) argv.push_back(w.data());
     std::printf("zc_host: game folder %s, %zu options\n", dir.c_str(), words.size() - 2);
-    rb::set_android_window(app->window, [] { return poll(0) && g_window; });
+    // the pump: a lost window (folding moves the app to the other screen) waits for the new one, then draws on it
+    rb::set_android_window(app->window, [] {
+        if (!poll(0)) return false;
+        if (g_window) return true;
+        std::printf("zc_host: window lost, waiting for the next one\n");
+        rb::android_window_lost();
+        while (!g_window) if (!poll(-1)) return false;
+        std::printf("zc_host: new window %dx%d\n", ANativeWindow_getWidth(g_app->window), ANativeWindow_getHeight(g_app->window));
+        return rb::android_window_new(g_app->window);
+    });
     int rc = zc_main(int(argv.size()), argv.data());
     std::printf("zc_host finished: %d\n", rc);
     std::fflush(stdout);

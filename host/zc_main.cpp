@@ -51,6 +51,8 @@ struct Args {
     double compile_us = 0;   // JIT compile cost per 4-byte word, when not calibrated in this run
     int spawn_from = -1, spawn_every = 30, spawn_max = 0, spawn_arg = 1, open_at = -1, tutorial_steps = 90;
     int w = 480, h = 320;
+    int win_w = 0, win_h = 0;
+    bool finish = false, no_fit = false;   // --finish: wait for the GPU each frame (its time lands in "swap"); --no-fit: draw 1:1            // --window-size: the window, when not the game's own size (PC)
 };
 
 static Args parse(int argc, char** argv) {
@@ -76,6 +78,9 @@ static Args parse(int argc, char** argv) {
             std::string v = next(); std::sscanf(v.c_str(), "%d,%d,%d,%d", &a.spawn_from, &a.spawn_every, &a.spawn_max, &a.spawn_arg);
         }
         else if (k == "--shots") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) if (!t.empty()) a.shots.insert(std::stoi(t)); }
+        else if (k == "--finish") a.finish = true;
+        else if (k == "--no-fit") a.no_fit = true;
+        else if (k == "--window-size") std::sscanf(next().c_str(), "%dx%d", &a.win_w, &a.win_h);
         else if (k == "--taps") {
             std::stringstream s(next()); std::string t;
             while (std::getline(s, t, ';')) {
@@ -209,7 +214,7 @@ int zc_main(int argc, char** argv) {
         Java java{vm, fs};
         java.install();
         Window win;
-        if (a.window && !win.open(a.w, a.h, "Zombie Cafe (route B host)")) throw Error("no GL window");
+        if (a.window && !win.open(a.win_w ? a.win_w : a.w, a.win_h ? a.win_h : a.h, "Zombie Cafe (route B host)")) throw Error("no GL window");
         GLES gl(m);
         gl.install();
         m.load(slurp(G + "/original/unpacked/lib/armeabi/libZombieCafeAndroid.so"), 0, "libZombieCafeAndroid.so");
@@ -229,7 +234,21 @@ int zc_main(int argc, char** argv) {
         auto act = std::make_shared<JObj>(); act->s = "ZombieCafeAndroid activity";
         u32 activity = vm.ref(act);
         auto f2u = [](float f) { u32 v; std::memcpy(&v, &f, 4); return v; };
+        // the picture fills the window as far as its shape allows (centred); changes when the window does
+        int cur_w = 0, cur_h = 0;
+        std::string resizes;
+        auto refit = [&](int f) {
+            int ww, wh;
+            if (!a.window || a.no_fit || !win.size(ww, wh) || (ww == cur_w && wh == cur_h)) return;
+            cur_w = ww; cur_h = wh;
+            gl.fit(ww, wh, a.w, a.h);
+            std::printf("frame %d: window %dx%d, picture %dx%d\n", f, ww, wh, gl.fit_w(), gl.fit_h());
+            char b[96]; std::snprintf(b, sizeof b, "%s[%d, %d, %d, %d, %d]", resizes.empty() ? "" : ", ", f, ww, wh, gl.fit_w(), gl.fit_h());
+            resizes += b;
+        };
+        refit(0);
         m.call(J + "CapcomRenderer_CreateGame", {vm.env, activity, 0, u32(a.w), u32(a.h), f2u(1.0f), f2u(1.0f)});
+        gl.surface_created();               // CapcomRenderer.onSurfaceCreated: GL_BLEND on, SRC_ALPHA / ONE_MINUS_SRC_ALPHA
         gl.surface_changed(a.w, a.h);
         m.call(J + "SmurfsRenderer_resize", {vm.env, activity, u32(a.w), u32(a.h)});
         double boot_s = std::chrono::duration<double>(Clock::now() - t0).count();
@@ -246,6 +265,7 @@ int zc_main(int argc, char** argv) {
         auto render_start = Clock::now();
         for (int f = 0; a.play || f < a.frames; f++) {
             if (a.window && !win.pump()) break;
+            refit(f);
             for (auto& [x, y] : a.taps[f]) {
                 m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(x), f2u(y)});
                 ups[f + 4].push_back({x, y});
@@ -253,7 +273,8 @@ int zc_main(int argc, char** argv) {
             for (auto& [x, y] : ups[f]) m.call(J + "ZombieCafeAndroid_mouseUp", {vm.env, activity, f2u(x), f2u(y)});
             ups.erase(f);
             // touches from the window: down now, up on a later frame (the game keeps one pending touch per frame)
-            for (auto& t : win.touches) {
+            for (auto t : win.touches) {
+                if (!gl.to_game(t.x, t.y) && t.down) continue;   // a press on the black bars
                 if (t.down) m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(t.x), f2u(t.y)});
                 else ups[f + 1].push_back({t.x, t.y});
             }
@@ -286,6 +307,7 @@ int zc_main(int argc, char** argv) {
                 gl.screenshot(p, a.w, a.h);
                 std::printf("frame %d: screenshot, %d draws\n", f, gl.frame_draws);
             }
+            if (a.finish) gl.finish();
             win.swap();
             auto ts = Clock::now();
             m.clock_us += 16667;
@@ -337,7 +359,7 @@ int zc_main(int argc, char** argv) {
         }
         // ---- report: per 10 s chunk of game time (600 frames), the frame cost median, p99 and max
         std::ostringstream js;
-        js << "{\n \"name\": " << jstr(a.name) << ", \"size\": [" << a.w << ", " << a.h << "], \"boot_s\": " << boot_s
+        js << "{\n \"name\": " << jstr(a.name) << ", \"size\": [" << a.w << ", " << a.h << "], \"window_changes\": [" << resizes << "], \"boot_s\": " << boot_s
            << ", \"frames\": " << rows.size() << ", \"run_s\": " << total_s << ",\n \"compile_us_per_word\": " << us_per_word << ",\n \"stalls\": [" << sj.str() << "],\n \"chunks\": [";
         for (size_t c = 0; c * a.chunk < rows.size(); c++) {
             std::vector<double> tot, ren, host; int dmax = 0;

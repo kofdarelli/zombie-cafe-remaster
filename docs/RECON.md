@@ -114,12 +114,16 @@ route A would reuse this unchanged.
 Recommendation: **route B** for this game, with a compiled host (details, numbers and costs in `ROUTE_B_REPORT.md`).
 The user decides; `project.toml` already says `route-b`.
 
-## 9. Open decisions for the user
+## 9. Decisions (answered by the owner, 2026-12-22, unless marked open)
 
-1. Route: B with a compiled host (recommended), or A. If B: which translator on PC (Dynarmic, recommended) and which phone
-   path (native loader on 32-bit-capable phones first, recommended; translator on 64-bit-only phones later).
-2. Keep or fix the original's bugs (recommend keep: route B keeps them for free; fixes are patches).
-3. Friends, gifts and raids without Capcom's server: drop, or replace with built-in content (recommend: keep raids
-   against the 14 built-in enemy cafes if they work offline, drop the rest).
-4. Purchases: cheat switches off by default (recommended, as Anthill) or removed.
-5. Languages: the APK has English only.
+1. Route: B with a compiled host, Dynarmic on every machine (approved 2026-12-21; the phone is 64-bit only, so the
+   translator runs there too).
+2. Original bugs: kept for now; any that annoy get fixed later, each as a patch with a switch. Owner: "Yes, go with those".
+3. Online features: raids against the 14 built-in enemy cafes kept if they work offline; friends and gifts dropped.
+4. Purchases: replaced by cheat switches, off by default.
+5. Languages: the APK has English only (nothing to decide).
+6. OPEN: the clock. The game's timers (cooking, spoiling) are expected to read the real clock, also across closing
+   the game (not yet confirmed in the code).
+   Recommended: keep the real clock as the original does (a run is "played" as on a phone), with the time saved in the
+   save file; a speed switch (off by default) can come with the PC layer. Not yet put to the owner.
+7. Platforms: Windows, Android and Mac (Mac asked 2026-12-22; open: which Mac, and signed or not).

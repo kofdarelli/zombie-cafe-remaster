@@ -176,6 +176,7 @@ def main():
     act = vm.ref("ZombieCafeAndroid activity")
     print(f"boot: load+constructors+JNI_OnLoad {time.perf_counter() - t0:.2f} s, {len(ran)} constructors")
     e.call(J + "CapcomRenderer_CreateGame", vm.env, act, 0, W, H, 1.0, 1.0)
+    gl.surface_created()                        # the Java renderer's onSurfaceCreated: GL_BLEND, SRC_ALPHA / ONE_MINUS_SRC_ALPHA
     gl.surface_changed(W, H)                    # the Java renderer's onSurfaceChanged: glViewport + glOrthof
     e.call(J + "SmurfsRenderer_resize", vm.env, act, W, H)
     rows, answered, stop, ups = [], 0, None, {}

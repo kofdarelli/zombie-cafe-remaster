@@ -12,7 +12,7 @@ own_copy = true
 
 [platforms]
 windows = true
-mac = false
+mac = true
 linux = false
 android = true
 ios = false
