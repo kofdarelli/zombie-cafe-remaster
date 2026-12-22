@@ -109,3 +109,9 @@ When something was unclear, the option closest to the original was taken.
   with no swap wait: the phone lowers the CPU clock when the thread sleeps most of each frame. Frames over 8.3 ms
   mean nothing at 60 fps. Cafe entry pause (frame 616): 374-418 ms unpaced, 435-468 ms paced (was 338-375 ms).
   The other screen (folded) not measured on this build.
+- 2026-12-22, performance hint (tried on request): `--hint` (with `--hint-ms`, default 16.667) reports each paced
+  frame's work to Android's performance hint session (framework `frame_work_hint`). It turns on on this phone. Not
+  yet measured: the comparison run was cut short when the owner switched apps (a no-hint repeat gave median 11.2 ms,
+  p99 13.9, 4 frames over 16.7 ms, matching the earlier paced runs). So it stays off by default (default, not asked)
+  until paced 16 / 40 / 60 runs with and without it, and with an 8.3 ms target, show a gain; the phone's options
+  file carries --no-hint until then.

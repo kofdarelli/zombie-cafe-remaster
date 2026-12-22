@@ -74,7 +74,9 @@ struct Args {
     bool window = true, play = false, busy = false, real_clock = false;
     bool pace = false;
     bool named = false;                     // --name given: a test run, which writes its JSON even with --play
-    bool second_monitor = false;            // --second-monitor: a --play window on the second monitor (tests)                      // --pace: 60 frames a second as in play, but a test run (fixed length)
+    bool second_monitor = false;
+    bool hint = false;                      // --hint: paced runs report each frame's work time (not yet shown to help)
+    double hint_ms = 16.667;                // its target            // --second-monitor: a --play window on the second monitor (tests)                      // --pace: 60 frames a second as in play, but a test run (fixed length)
     std::vector<std::string> count;
     std::string save_dir;                   // --save-dir D: keep saves there (across runs). Default: with --play the
                                             // player's own folder (user_dir/save), else a fresh folder per test run
@@ -99,6 +101,9 @@ static Args parse(int argc, char** argv) {
         if (k == "--frames") a.frames = std::stoi(next());
         else if (k == "--name") { a.name = next(); a.named = true; }
         else if (k == "--second-monitor") a.second_monitor = true;
+        else if (k == "--hint") a.hint = true;               // report each paced frame's work to the system (frame_work_hint)
+        else if (k == "--no-hint") a.hint = false;
+        else if (k == "--hint-ms") a.hint_ms = std::stod(next());   // the work time the system aims each frame at
         else if (k == "--chunk") a.chunk = std::stoi(next());
         else if (k == "--trace") { std::string v = next(); a.trace = v == "all" ? -2 : std::stoi(v); }   // F, or all (the whole run)
         else if (k == "--play") a.play = a.real_clock = true;
@@ -565,6 +570,7 @@ int zc_main(int argc, char** argv) {
         };
         auto render_start = Clock::now();
         for (int f = 0; a.play || f < a.frames; f++) {
+            auto t_begin = Clock::now();                 // this frame's work starts: input, render, swap
             if (a.window && !win.pump()) break;
             refit(f);
             // the Java passes (x, y, 0) to mouseDown/mouseUp, and moves as mouseMove(float[] {x, y, 0, 0}, 1)
@@ -687,6 +693,8 @@ int zc_main(int argc, char** argv) {
             if (f % 600 == 0)
                 std::printf("frame %d: render %.2f ms (host %.2f ms, %llu calls), swap %.2f ms, %d draws\n", f, rows.back().wall,
                             rows.back().host, (unsigned long long)rows.back().imports, rows.back().swap, gl.frame_draws);
+            if ((a.play || a.pace) && a.hint)              // tell the phone the frame's work against its target
+                a.hint = frame_work_hint(std::chrono::duration<double, std::milli>(Clock::now() - t_begin).count(), a.hint_ms);
             if (a.play || a.pace) {   // real time: hold 60 frames per second
                 auto due = render_start + std::chrono::microseconds(i64(f + 1) * 16667);
                 std::this_thread::sleep_until(due);
