@@ -18,6 +18,7 @@
 
 #include "gles.h"
 #include "javavm.h"
+#include "md5.h"
 #include "machine.h"
 
 #ifdef _WIN32
@@ -149,6 +150,18 @@ struct Java {
         M[PKG + "fromNative_CCSecondsSince1970"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1734800000); };
         M[PKG + "fromNative_GetDate"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(0); };
         M[PKG + "fromNative_GetDateString"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "2026-12-21"); };
+        // ZombieCafeAndroid.md5Data / md5String: MessageDigest("MD5"), lowercase hex text, returned as its bytes
+        M[PKG + "fromNative_MD5Data"] = [this](JavaVM& v, std::vector<JArg>& a) {
+            auto o = v.obj(a[0].h);
+            size_t n = o ? std::min<size_t>(o->bytes.size(), size_t(std::max<i64>(0, a[1].i))) : 0;
+            std::string h = rb::md5_hex(o ? o->bytes.data() : nullptr, n);
+            return v.B(std::vector<u8>(h.begin(), h.end()));            // String.getBytes(): no trailing zero
+        };
+        M[PKG + "fromNative_MD5String"] = [this, S](JavaVM& v, std::vector<JArg>& a) {
+            std::string t = S(a[0]);
+            std::string h = rb::md5_hex(t.data(), t.size());
+            return v.B(std::vector<u8>(h.begin(), h.end()));
+        };
         // device
         for (auto n : {"GetGraphicSet", "GetAndroidDevice", "IsAmazon", "IsKindle", "IsConnected", "Connected", "LoggedIn",
                        "isEffectPlaying", "isMusicPlaying"})
