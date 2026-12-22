@@ -56,3 +56,10 @@ When something was unclear, the option closest to the original was taken.
   (classes.dex), and libc time()/gettimeofday(); timers keep running while the game is closed, and changing the
   computer's date moves them, as on a phone. Test runs keep the fixed clock so they repeat exactly. A speed
   switch (off by default) may come with the PC layer.
+- 2026-12-22, quit dialog (requested in the game's own art): the phone's quit dialog was a system AlertDialog
+  (ZombieCafeAndroid.onBackPressed -> ShowAlertBox(3): "Exit Game", the text of assets/EXIT, Yes / No, not
+  cancelable; Yes kills the process). Here it is drawn over the running game with a chalkboard panel and the blank
+  green / red buttons of the menu sheet and the 36 pt Thunder font; it takes the touches while open, as the
+  AlertDialog did. Defaults, not asked: YES green on the left, NO red on the right; phone Back does nothing while it
+  is open (as the original); on a PC Esc answers No. Checked: PC (open, No, Yes; the frame after No is
+  pixel-identical to a run without the dialog) and the Android emulator with real key and touch input.

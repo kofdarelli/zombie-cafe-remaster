@@ -23,6 +23,7 @@
 #include "javavm.h"
 #include "md5.h"
 #include "audio.h"
+#include "zc_quit.h"
 #include <deque>
 #include "machine.h"
 
@@ -69,6 +70,7 @@ struct Args {
     std::map<int, Drag> drags;
     std::set<int> back;                     // --back f,f: press Back at these frames              // --drag "f:x0,y0,x1,y1,n;...": press at f, move over n frames, release
     bool window = true, play = false, busy = false, real_clock = false;
+    bool pace = false;                      // --pace: 60 frames a second as in play, but a test run (fixed length)
     std::vector<std::string> count;
     std::string save_dir;                   // --save-dir D: keep saves there (across runs). Default: with --play the
                                             // player's own folder (user_dir/save), else a fresh folder per test run
@@ -96,6 +98,7 @@ static Args parse(int argc, char** argv) {
         else if (k == "--trace") { std::string v = next(); a.trace = v == "all" ? -2 : std::stoi(v); }   // F, or all (the whole run)
         else if (k == "--play") a.play = a.real_clock = true;
         else if (k == "--real-clock") a.real_clock = true;
+        else if (k == "--pace") a.pace = true;
         else if (k == "--sound") a.sound = 1;
         else if (k == "--no-sound") a.sound = -1;
         else if (k == "--busy") a.busy = true;
@@ -472,6 +475,14 @@ int zc_main(int argc, char** argv) {
         }
         std::map<std::string, std::pair<int, int>> counted;     // symbol -> calls, first frame
         int cur_frame = -1;
+        // the cafe's catch-up after time away (GameStateCafe::advanceTime(long long), ARM code): logged, so a close /
+        // wait / reopen shows how far the game moved its timers
+        int advances = 0; i64 advance_max = 0;
+        m.probe("_ZN13GameStateCafe11advanceTimeEx", [&](Machine& m) {
+            i64 t = i64(u64(m.arg(2)) | (u64(m.arg(3)) << 32));   // r0 = this, the 64-bit argument in r2:r3
+            advances++; advance_max = std::max(advance_max, t);
+            if (advances <= 5 || t > 100000) std::printf("frame %d: advanceTime %lld\n", cur_frame, (long long)t);
+        });
         for (auto& sym : a.count)
             m.probe(sym, [&counted, &cur_frame, sym](Machine&) { auto& c = counted[sym]; if (!c.first++) c.second = cur_frame; });
         int spawned = 0;
@@ -509,14 +520,31 @@ int zc_main(int argc, char** argv) {
         double us_per_word = a.compile_us;
         size_t answered = 0;
         std::string stop;
+        QuitDialog quit;
+        if (!quit.load(fs)) std::printf("quit dialog: the game's menu sheet or font is missing; Back only logs\n");
+        bool quit_now = false;
+        auto quit_answer = [&](int r, int f) {
+            if (r < 0) return;
+            quit.open = false;
+            std::printf("frame %d: quit dialog -> %s\n", f, r == 0 ? "Yes (the game ends, as ZombieCafeAndroid kills its process)" : "No");
+            if (r == 0) { quit_now = true; stop = "quit (Yes in the quit dialog)"; }
+        };
         auto render_start = Clock::now();
         for (int f = 0; a.play || f < a.frames; f++) {
             if (a.window && !win.pump()) break;
             refit(f);
             // the Java passes (x, y, 0) to mouseDown/mouseUp, and moves as mouseMove(float[] {x, y, 0, 0}, 1)
-            auto down = [&](float x, float y) { m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(x), f2u(y), 0}); };
-            auto up = [&](float x, float y) { m.call(J + "ZombieCafeAndroid_mouseUp", {vm.env, activity, f2u(x), f2u(y), 0}); };
+            // (while the quit dialog is open it takes the finger, as the Java AlertDialog does)
+            auto down = [&](float x, float y) {
+                if (quit.open) { quit.touch(true, x, y); return; }
+                m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(x), f2u(y), 0});
+            };
+            auto up = [&](float x, float y) {
+                if (quit.open) { quit_answer(quit.touch(false, x, y), f); return; }
+                m.call(J + "ZombieCafeAndroid_mouseUp", {vm.env, activity, f2u(x), f2u(y), 0});
+            };
             auto move = [&](float x, float y) {
+                if (quit.open) return;
                 u32 arr = vm.ints({i32(f2u(x)), i32(f2u(y)), 0, 0});
                 m.call(J + "ZombieCafeAndroid_mouseMove", {vm.env, activity, arr, 1});
             };
@@ -541,11 +569,20 @@ int zc_main(int argc, char** argv) {
             if (have_move) move(mx, my);
             win.touches.clear();
             // Back: ZombieCafeAndroid.onBackPressed calls HandleBackButton(); when it says true (and no dialog is up)
-            // the Java shows its quit dialog, which needs the dialog screen (not drawn yet): logged for now
+            // the Java opens its quit dialog. That dialog cannot be cancelled on a phone, so Back does nothing while it
+            // is open; on a PC Esc there answers No (default, not asked: what Esc means in a desktop dialog).
             int presses = win.back + int(a.back.count(f)); win.back = 0;
             for (int k = 0; k < presses; k++) {
+                if (quit.open) {
+#ifndef __ANDROID__
+                    quit_answer(1, f);
+#endif
+                    continue;
+                }
                 u32 r = m.call(J + "ZombieCafeAndroid_HandleBackButton", {vm.env, activity});
-                std::printf("frame %d: Back -> HandleBackButton %s\n", f, (r & 0xFF) ? "true (the Java would ask to quit)" : "false (handled by the game)");
+                bool ask = r & 0xFF;
+                std::printf("frame %d: Back -> HandleBackButton %s\n", f, ask ? "true: quit dialog open" : "false (handled by the game)");
+                if (ask && quit.ready) quit.open = true;
             }
             if (java.dialogs.size() > answered) {
                 auto& d = java.dialogs[answered++];
@@ -578,6 +615,7 @@ int zc_main(int argc, char** argv) {
             auto tf = Clock::now();
             if (f == a.trace) m.trace = std::fopen((out + "/" + a.name + "_trace.txt").c_str(), "w");
             m.call(J + "CapcomRenderer_render", {vm.env, activity, 16});
+            if (quit.open) { gl.overlay_begin(); quit.draw(gl); gl.overlay_end(); }
             auto tr = Clock::now();
             if (m.trace && a.trace >= 0) { std::fclose(m.trace); m.trace = nullptr; }
             if (a.shots.count(f)) {
@@ -615,10 +653,11 @@ int zc_main(int argc, char** argv) {
             if (f % 600 == 0)
                 std::printf("frame %d: render %.2f ms (host %.2f ms, %llu calls), swap %.2f ms, %d draws\n", f, rows.back().wall,
                             rows.back().host, (unsigned long long)rows.back().imports, rows.back().swap, gl.frame_draws);
-            if (a.play) {   // real time: hold 60 frames per second
+            if (a.play || a.pace) {   // real time: hold 60 frames per second
                 auto due = render_start + std::chrono::microseconds(i64(f + 1) * 16667);
                 std::this_thread::sleep_until(due);
             }
+            if (quit_now) break;                         // Yes in the quit dialog
         }
         double total_s = std::chrono::duration<double>(Clock::now() - render_start).count();
 
@@ -662,7 +701,7 @@ int zc_main(int argc, char** argv) {
         { bool first = true; for (auto& [k, v] : m.unknown) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
         js << "},\n \"jni_missing\": {";
         { bool first = true; for (auto& [k, v] : vm.missing) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
-        js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"saves_written\": " << java.saves_written << ", \"sounds\": " << java.sounds.size() << ", \"sound_plays_started\": " << audio.started << ", \"options_read\": {" << [&] {
+        js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"saves_written\": " << java.saves_written << ", \"advance_calls\": " << advances << ", \"advance_max\": " << advance_max << ", \"sounds\": " << java.sounds.size() << ", \"sound_plays_started\": " << audio.started << ", \"options_read\": {" << [&] {
             std::string o; for (auto& [k, v] : java.options_read) o += (o.empty() ? "" : ", ") + jstr(k) + ": " + jstr(v); return o; }() << "}"
            << ", \"sound_log\": [" << [&] {
             std::string o; for (size_t i = 0; i < java.sounds.size() && i < 5000; i++) o += (i ? ", " : "") + jstr(java.sounds[i]); return o; }() << "]" << ", \"textures_uploaded\": " << gl.tex_uploads
