@@ -112,17 +112,20 @@ struct Java {
     // ZombieCafeAndroid.addSounds builds (data/sounds.tsv), one player per effect, restarted when played again, at
     // most 8 alive (the oldest is stopped); music by id from assets/, looping, stopMusic only pauses.
     rb::Audio* audio = nullptr;
+    bool sound_ready = false;                            // the game called initSound: its sound manager exists
     std::string root;                                    // the unpacked APK folder, for real file paths
     std::map<int, std::string> effect_files;
     std::map<int, int> effect_player; std::deque<int> effect_order;
     std::map<int, int> music_player; std::map<int, std::string> music_name;
     void load_music(int id, std::string name) {
-        for (const char* ext : {".mp3", ".wav"}) if (auto k = name.find(ext); k != std::string::npos) name.replace(k, 4, ".ogg");
+        // the Java: ".mp3" becomes ".ogg"; a ".wav" is read from assets/sounds/, anything else from assets/Music/
+        if (auto k = name.find(".mp3"); k != std::string::npos) name.replace(k, 4, ".ogg");
         music_name[id] = name;
+        std::string folder = name.find(".wav") != std::string::npos ? "sounds/" : "Music/";
         if (!audio) return;
         if (auto it = music_player.find(id); it != music_player.end()) { audio->close(it->second); music_player.erase(it); }
         std::string n = name; while (!n.empty() && n[0] == '/') n.erase(0, 1);
-        int p = audio->open(root + "/assets/" + n, true);
+        int p = audio->open(root + "/assets/" + folder + n, true);
         if (p < 0) { sounds.push_back("music missing " + name); return; }
         audio->loop(p, true);
         music_player[id] = p;
@@ -230,7 +233,7 @@ struct Java {
                 if (std::string(n) == "loadEffect") sounds.push_back("load " + std::to_string(a[0].i));
                 return JavaVM::I(1);
             };
-        M[PKG + "fromNative_initSound"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1); };
+        M[PKG + "fromNative_initSound"] = [this](JavaVM&, std::vector<JArg>&) { sound_ready = true; return JavaVM::I(1); };
         M[PKG + "fromNative_SoundsLoaded"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1); };
         M[PKG + "fromNative_startEffect"] = [this](JavaVM&, std::vector<JArg>& a) {
             sounds.push_back("play " + std::to_string(a[0].i));
@@ -248,7 +251,8 @@ struct Java {
         M[PKG + "fromNative_startMusic"] = [this](JavaVM&, std::vector<JArg>& a) {
             int id = int(a[0].i);
             sounds.push_back("start music " + std::to_string(id));
-            if (audio && !music_player.count(id) && music_name.count(id)) load_music(id, music_name[id]);
+            // the Java: when that music is not loaded, fromNative_loadMusic(0, "Zombie Theme V1.ogg")
+            if (audio && !music_player.count(id)) load_music(id, music_name.count(id) ? music_name[id] : "Zombie Theme V1.ogg");
             if (auto it = music_player.find(id); audio && it != music_player.end() && !audio->playing(it->second)) audio->play(it->second);
             return JavaVM::I(1);
         };
@@ -354,6 +358,7 @@ int zc_main(int argc, char** argv) {
         for (auto& sym : a.count)
             m.probe(sym, [&counted, &cur_frame, sym](Machine&) { auto& c = counted[sym]; if (!c.first++) c.second = cur_frame; });
         int spawned = 0;
+        bool resumed = false;
         double pic_s = 0; u64 pic_words = 0;
         m.call("JNI_OnLoad", {vm.vm, 0});
         auto act = std::make_shared<JObj>(); act->s = "ZombieCafeAndroid activity";
@@ -419,6 +424,15 @@ int zc_main(int argc, char** argv) {
                 else { m.call("_ZN13GameStateCafe13spawnCustomerEb", {cafe_state, u32(a.spawn_arg)}); spawned++; }
             }
             cur_frame = f;
+            if (java.sound_ready && !resumed) {
+                // ZombieCafeAndroid.onResume: the Java starts music 0 itself (fromNative_startMusic(0) loads
+                // "Zombie Theme V1.ogg") and turns the native sound manager on. Done once the game's sound exists.
+                resumed = true;
+                std::vector<JArg> args(1); args[0].i = 0;
+                vm.methods[PKG + "fromNative_startMusic"](vm, args);
+                m.call(J + "SoundManager_setEnabled", {vm.env, activity, 1});
+                std::printf("frame %d: resume (music 0 started, sound manager on)\n", f);
+            }
             gl.new_frame();
             double h0 = m.host_seconds; u64 s0 = m.svc_count, cw0 = m.code_words, pw0 = pic_words; double p0 = pic_s;
             if (f == a.calibrate) m.clear_code_cache();
