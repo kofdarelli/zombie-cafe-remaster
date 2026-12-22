@@ -27,6 +27,9 @@
 #include <deque>
 #include "machine.h"
 
+#ifdef __APPLE__
+#include <mach-o/dyld.h>                                 // _NSGetExecutablePath: where the app's program is
+#endif
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>                                     // GetModuleFileNameA; WinMain for the windowed app
@@ -428,11 +431,19 @@ static std::string exe_dir(const char* argv0) {
 #if defined(_WIN32)
     char p[1024]; DWORD n = GetModuleFileNameA(nullptr, p, sizeof p);
     std::string s(p, n);
+#elif defined(__APPLE__)
+    char p[4096]; uint32_t n = sizeof p;
+    std::string s = _NSGetExecutablePath(p, &n) == 0 ? std::string(p) : std::string(argv0 ? argv0 : ".");
 #else
     std::string s = argv0 ? argv0 : ".";
 #endif
     auto k = s.find_last_of("/\\");
-    return k == std::string::npos ? "." : s.substr(0, k);
+    std::string dir = k == std::string::npos ? "." : s.substr(0, k);
+    // a Mac app keeps the program in Zombie Cafe.app/Contents/MacOS and its files in Contents/Resources
+    const std::string mac = "/Contents/MacOS";
+    if (dir.size() > mac.size() && dir.compare(dir.size() - mac.size(), mac.size(), mac) == 0)
+        return dir.substr(0, dir.size() - mac.size()) + "/Contents/Resources";
+    return dir;
 }
 
 int zc_main(int argc, char** argv) {
@@ -440,8 +451,18 @@ int zc_main(int argc, char** argv) {
         // no options: the installed app, playing from its own folder
         std::string self = exe_dir(argc > 0 ? argv[0] : nullptr);
         std::vector<char*> app_argv;
-        std::string play_flag = "--play";
-        if (argc < 2) { app_argv = {argv[0], self.data(), play_flag.data()}; argc = 3; argv = app_argv.data(); }
+        std::string play_flag = "--play", sound_flag = "--sound";   // a player hears the game (tests stay silent)
+        if (argc < 2) {
+            app_argv = {argv[0], self.data(), play_flag.data(), sound_flag.data()}; argc = 4; argv = app_argv.data();
+#if defined(__APPLE__)
+            // started from Finder: nobody reads the terminal, so the log goes to the player's folder (as on Windows)
+            std::string dir = user_folder();
+            std::error_code ec; std::filesystem::create_directories(dir, ec);
+            std::freopen((dir + "/log.txt").c_str(), "w", stdout);
+            std::freopen((dir + "/log.txt").c_str(), "a", stderr);
+            std::setvbuf(stdout, nullptr, _IONBF, 0);
+#endif
+        }
         Args a = parse(argc, argv);
         bool player = a.play && !a.named;                 // a player's run: no test files in the game's folder
         std::string G = a.game, out = G + "/build/host";

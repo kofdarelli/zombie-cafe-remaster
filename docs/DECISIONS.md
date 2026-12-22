@@ -122,3 +122,15 @@ When something was unclear, the option closest to the original was taken.
   13.34 / 20.8 ms, 2; 60 at the shut door: 12.24 / 13.60 / 14.8 ms, 0. Unpaced 40: 2.94 / 3.27 / 5.75 ms (the smaller
   picture costs less than the inner screen's 3.84 ms). Cafe entry pause 321-398 ms. Not tested: folding or unfolding
   while the game runs (the earlier "window lost" was a LinkedIn link opening, at 15:33:09, not a fold).
+- 2026-12-22, Mac app (owner: "I need the Mac app", and yes to sending the driver code): the game's driver code only
+  (zc_main.cpp, zc_quit.h, CMakeLists.txt; no game files) is on branch zc-mac of the private framework repo, whose
+  workflow builds it on GitHub's Apple Silicon runner, puts GLFW inside, signs ad hoc, checks it starts, and keeps
+  only the program for 3 days. `tools/package_mac.py` adds the game files here: build/package/mac/Zombie Cafe.app
+  and Zombie Cafe (Mac).zip (local only). Inside the app the program finds its files in Contents/Resources; saves
+  and log.txt go to ~/Library/Application Support/Zombie Cafe Remaster. Defaults, not asked: minimum macOS 12,
+  window 80% of the main screen, Esc / mouse back button = Back, sound on. Checked on GitHub's Mac: arm64, no library
+  outside the app, starts and reaches its window (the runner has no OpenGL, so no picture there). Not tested: the
+  game on a real Mac (picture, input, sound, saving). Not signed with an Apple developer ID: the first opening needs
+  System Settings > Privacy & Security > Open Anyway (or `xattr -cr` on the app).
+- 2026-12-22, fixed: the app started with no options (Windows ZombieCafe.exe, the Mac app) had silent sound, the test
+  default; a launch with no options now also turns sound on. Not heard (tests stay silent).
