@@ -39,8 +39,9 @@ When something was unclear, the option closest to the original was taken.
   PC: the left button, moves while it is held. Phone: DOWN, MOVE, UP of the first finger. Window pixels map to
   game pixels through the fitted picture; a press on the black bars does nothing, a drag that leaves the
   picture is held at its edge. Back (phone key) calls HandleBackButton like onBackPressed; when it answers true
-  the Java shows a quit dialog, which the host only logs so far. PC key for Back: OPEN (proposed: Esc and the
-  mouse's back button; right click stays free).
+  the Java shows a quit dialog, which the host only logs so far. PC Back: Esc and the mouse's back button (default
+  chosen without asking, as the owner prefers for such details; right click stays free; rebindable later in the
+  PC layer).
 - 2026-12-22, saving: CC_Android's own rule, read from classes.dex: a file name containing .smurfmap, .smurfsmap,
   .dat, .jpg, .caf, 2011, 2012, 2013, .mkt or .crmhvr is the app's saved file, any other name comes from the
   APK's assets; fileWrite(name, at, length, bytes) replaces the file. Options (SharedPreferences) are kept in
