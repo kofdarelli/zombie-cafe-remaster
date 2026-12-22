@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -67,7 +68,7 @@ struct Args {
     struct Drag { float x0, y0, x1, y1; int frames; };
     std::map<int, Drag> drags;
     std::set<int> back;                     // --back f,f: press Back at these frames              // --drag "f:x0,y0,x1,y1,n;...": press at f, move over n frames, release
-    bool window = true, play = false, busy = false;
+    bool window = true, play = false, busy = false, real_clock = false;
     std::vector<std::string> count;
     std::string save_dir;                   // --save-dir D: keep saves there (across runs). Default: with --play the
                                             // player's own folder (user_dir/save), else a fresh folder per test run
@@ -93,7 +94,8 @@ static Args parse(int argc, char** argv) {
         else if (k == "--name") a.name = next();
         else if (k == "--chunk") a.chunk = std::stoi(next());
         else if (k == "--trace") { std::string v = next(); a.trace = v == "all" ? -2 : std::stoi(v); }   // F, or all (the whole run)
-        else if (k == "--play") a.play = true;
+        else if (k == "--play") a.play = a.real_clock = true;
+        else if (k == "--real-clock") a.real_clock = true;
         else if (k == "--sound") a.sound = 1;
         else if (k == "--no-sound") a.sound = -1;
         else if (k == "--busy") a.busy = true;
@@ -137,7 +139,17 @@ struct Java {
     std::vector<std::vector<std::string>> dialogs;
     std::vector<std::string> sounds;
     std::map<std::string, std::string> options_read;
-    int saves_written = 0;     // option key -> default the game passed (first read)
+    int saves_written = 0;
+    bool real_clock = false;                             // --play (or --real-clock): the computer's clock
+    static std::tm local_now() {
+        std::time_t n = std::time(nullptr); std::tm t{};
+#if defined(_WIN32)
+        localtime_s(&t, &n);
+#else
+        localtime_r(&n, &t);
+#endif
+        return t;
+    }     // option key -> default the game passed (first read)
     // sound, as CC_Android and SoundManager do it (read from classes.dex): effects by number from the table that
     // ZombieCafeAndroid.addSounds builds (data/sounds.tsv), one player per effect, restarted when played again, at
     // most 8 alive (the oldest is stopped); music by id from assets/, looping, stopMusic only pauses.
@@ -269,9 +281,29 @@ struct Java {
         };
         // time: as the spike answered (a fixed day), so runs repeat
         // seconds since 1970: fixed (repeatable runs); open with the clock question (RECON.md section 9)
-        M[PKG + "fromNative_CCSecondsSince1970"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1734800000); };
-        M[PKG + "fromNative_GetDate"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(0); };
-        M[PKG + "fromNative_GetDateString"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "2026-12-21"); };
+        // The clock (owner, 2026-12-22: the real clock, as the original). Real play reads the computer's clock; test
+        // runs keep the fixed values below so they repeat exactly. As the Java (classes.dex):
+        //   CCSecondsSince1970 = System.currentTimeMillis() / 1000
+        //   GetDate(k) = Calendar field k: 0 year, 1 month (1-12), 2 day, 3 hour (0-23), 4 minute, 5 second; else 99
+        //   GetDateString(k) = now as "yyyy-MM-dd HH:mm:ss" (k is only logged), local time
+        M[PKG + "fromNative_CCSecondsSince1970"] = [this](JavaVM&, std::vector<JArg>&) {
+            return JavaVM::I(real_clock ? i64(std::time(nullptr)) : 1734800000);
+        };
+        M[PKG + "fromNative_GetDate"] = [this](JavaVM&, std::vector<JArg>& a) {
+            if (!real_clock) return JavaVM::I(0);
+            std::tm t = local_now();
+            switch (a[0].i) {
+            case 0: return JavaVM::I(t.tm_year + 1900); case 1: return JavaVM::I(t.tm_mon + 1);
+            case 2: return JavaVM::I(t.tm_mday);         case 3: return JavaVM::I(t.tm_hour);
+            case 4: return JavaVM::I(t.tm_min);          case 5: return JavaVM::I(t.tm_sec);
+            default: return JavaVM::I(99);
+            }
+        };
+        M[PKG + "fromNative_GetDateString"] = [this](JavaVM& v, std::vector<JArg>&) {
+            if (!real_clock) return text_bytes(v, "2026-12-21");
+            std::tm t = local_now(); char b[32]; std::strftime(b, sizeof b, "%Y-%m-%d %H:%M:%S", &t);
+            return text_bytes(v, b);
+        };
         // ZombieCafeAndroid.md5Data / md5String: MessageDigest("MD5"), lowercase hex text, returned as its bytes
         M[PKG + "fromNative_MD5Data"] = [this](JavaVM& v, std::vector<JArg>& a) {
             auto o = v.obj(a[0].h);
@@ -397,6 +429,9 @@ int zc_main(int argc, char** argv) {
         Java java{vm, fs};
         java.install();
         java.root = G + "/original/unpacked";
+        java.real_clock = a.real_clock;
+        if (a.real_clock)       // libc's time() and gettimeofday() follow the computer's clock too
+            m.clock_us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         {   // the app's saved files: a folder that outlives the run (tests: a new one each run unless --save-dir)
             namespace sfs = std::filesystem;
             bool fresh = a.save_dir.empty() && !a.play;           // a test run: its own empty folder, never the player's
@@ -553,7 +588,8 @@ int zc_main(int argc, char** argv) {
             if (a.finish) gl.finish();
             win.swap();
             auto ts = Clock::now();
-            m.clock_us += 16667;
+            if (a.real_clock) m.clock_us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            else m.clock_us += 16667;                    // tests: exactly one 60 Hz frame
             rows.push_back({f, std::chrono::duration<double, std::milli>(tr - tf).count(), (m.host_seconds - h0) * 1000,
                             std::chrono::duration<double, std::milli>(ts - tr).count(), gl.frame_draws, gl.frame_verts,
                             m.svc_count - s0, m.code_words - cw0, (pic_s - p0) * 1000, pic_words - pw0});
