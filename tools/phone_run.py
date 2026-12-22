@@ -53,8 +53,8 @@ def main():
         f.write(" ".join(opts) + "\n"); args_file = f.name
     adb("push", args_file, f"{FILES}/args.txt"); os.unlink(args_file)
     if (GAME / "data" / "sounds.tsv").exists():                   # the effect table (tools/sound_map.py)
-        adb("shell", "mkdir", "-p", f"{FILES}/data")
-        adb("push", str(GAME / "data" / "sounds.tsv"), f"{FILES}/data/sounds.tsv")
+        # beside args.txt: a folder made over adb belongs to the shell user and the app cannot read inside it
+        adb("push", str(GAME / "data" / "sounds.tsv"), f"{FILES}/sounds.tsv")
     adb("shell", "am", "force-stop", PKG)
     adb("logcat", "-c")
     screen_before = screen()

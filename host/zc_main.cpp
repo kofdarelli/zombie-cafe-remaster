@@ -500,6 +500,8 @@ int zc_main(int argc, char** argv) {
         }
         {   // the effect table (tools/sound_map.py writes it from the game's own Java)
             std::ifstream t(G + "/data/sounds.tsv");
+            if (!t) { t.clear(); t.open(G + "/sounds.tsv"); }    // the phone: a data/ folder made over adb is not readable by the app
+            if (!t) std::printf("sound table: cannot read data/sounds.tsv or sounds.tsv in %s: no sound effects\n", G.c_str());
             int i; std::string f;
             while (t >> i >> f) java.effect_files[i] = f;
         }

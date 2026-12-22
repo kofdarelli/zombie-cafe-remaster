@@ -144,3 +144,10 @@ When something was unclear, the option closest to the original was taken.
   seam (software renderer rounding); quit dialog Back/No/Back/Yes identical to the PC (485 frames); the cafe saved
   (playerCafe.caf, globalData.dat); real clock: closed, 60 s wait, reopened, advanceTime 73000. Not covered there:
   the real window, Retina scaling, mouse and keys, sound output (no sound device), speed on real Mac hardware.
+- 2026-12-22, phone sound effects: the phone runs logged "0 effects in the table". Cause: data/ was made over adb, so on
+  the Fold6 it is closed to the app (the same happened to original/ on the first install, and opening its permissions
+  fixed it). Fix: the driver also looks for sounds.tsv beside args.txt, phone_run.py pushes it there, and a missing
+  table is now said in the log. Checked: PC with no data/ folder, 202 effects. The Android emulator reads a closed
+  folder anyway, so it does not reproduce the fault. NOT yet installed or checked on the phone (Wi-Fi debugging off).
+- 2026-12-22, Mac app: minimum macOS is 15, not 12 as written before: the program and GLFW were built on macos-15
+  without a lower target. Info.plist corrected.
