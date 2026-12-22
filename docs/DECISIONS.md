@@ -98,3 +98,14 @@ When something was unclear, the option closest to the original was taken.
   data/sounds.tsv was in a folder made by adb's shell user, which the app cannot read (the app's own folders
   work). To fix: let the app make data/ itself, or chmod it when pushing. Not tested on this build: folding, Yes in
   the dialog on the phone, audible sound, frame times and the 40-customer run (battery was low).
+- 2026-12-22, real phone speed, full-size picture (2160x1440 on the inner screen, 120 Hz), charging, thermal status 0,
+  32-33.5 C, power saving off, one run per line (the old tables were the fastest of 3 runs at 480x320); steady = the
+  last 20 s after the cafe filled; frame work = render + buffer swap:
+  | Load | Unpaced (as the old tables) median / p99 / max | Old 480x320 | Paced at 60 fps (real play) median / p99 / max, frames over 16.7 ms |
+  | 16 | 2.08 / 4.23 / 5.75 ms | 1.5-1.7 / 2.3 / 5.5 | 9.96 / 10.66 / 23.9 ms, 1 (60.0 fps shown) |
+  | 40 | 3.84 / 4.25 / 7.74 ms | 2.9-3.1 / 3.9 / 6.0 | 11.36 / 14.45 / 23.8 ms, 2; repeat 11.13 / 14.16 / 38.8 ms, 5 |
+  | 60 at the shut door | 5.77 / 5.99 / 7.16 ms | 4.1-4.2 / 4.6 / 5.6 | 12.22 / 13.56 / 14.74 ms, 0 |
+  Paced frames take about 5 times the unpaced time in every part (also the host's own handlers, 0.19 -> 0.7-1.0 ms),
+  with no swap wait: the phone lowers the CPU clock when the thread sleeps most of each frame. Frames over 8.3 ms
+  mean nothing at 60 fps. Cafe entry pause (frame 616): 374-418 ms unpaced, 435-468 ms paced (was 338-375 ms).
+  The other screen (folded) not measured on this build.
