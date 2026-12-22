@@ -16,3 +16,6 @@ When something was unclear, the option closest to the original was taken.
 | 2026-12-21 | Host stand-ins (timing builds) | Same answers as the spike so runs compare frame for frame: clock starts 2013-01-01 and moves 1/60 s a frame, `CCSecondsSince1970` answers a fixed day, `GetDate` 0, random seed 1. Not product decisions: the real clock is a question for the user (speed 2x, timers). |
 | 2026-12-21 | Busy cafe for timing | Made with the game's own functions (all tutorial steps marked done, door opened, `spawnCustomer` on a schedule), found by entry probes. 16 customers = a busy popular cafe (the game's own average is 12); 40 and 60 as stress. A test setup only. |
 | 2026-12-21 | Host libraries | Dynarmic from the azahar-emu fork (0BSD), cloned with its submodules (covered by the user's yes); Boost replaced by a small shim of the 3 pieces Dynarmic uses (no download); zlib: the MSYS2 build already on this PC for Windows, the NDK's on Android. |
+
+- 2026-12-22, phone runs: inner screen, unfolded throughout (no fold mid-run). The app only asks the screen to stay
+  on while it runs; no phone setting is changed. Game files are copied to the app's own folder, never put in the APK.

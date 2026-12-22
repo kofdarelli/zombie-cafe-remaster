@@ -4,6 +4,8 @@
 // Options come from <files>/args.txt (the same words as on the PC command line). Everything the driver prints goes
 // to logcat under the tag zc_host; results are written to <files>/build/host/.
 #include <android/log.h>
+#include <android/native_window.h>
+#include <android/window.h>
 #include <android_native_app_glue.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -57,6 +59,8 @@ void android_main(android_app* app) {
     pthread_t t; pthread_create(&t, nullptr, log_thread, nullptr); pthread_detach(t);
 
     while (!g_window) if (!poll(-1)) return;          // the window comes once the activity is on screen
+    ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON, 0);   // no settings changed: only while running
+    std::printf("zc_host: window %dx%d\n", ANativeWindow_getWidth(app->window), ANativeWindow_getHeight(app->window));
     std::string dir = app->activity->externalDataPath ? app->activity->externalDataPath : "";
     std::vector<std::string> words = {"zc_host", dir};
     std::ifstream f(dir + "/args.txt");

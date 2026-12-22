@@ -179,3 +179,11 @@ work. Route A's strengths stay: easy cheats and fixes, no 32-bit problem, no cod
    `docs/routes.md` records this and stays TENTATIVE.
 
 The user decides the route, the translator and the phone path (`RECON.md`, open decisions).
+
+## On the phone (2026-12-22)
+
+Same host, arm64 build, on the Fold 6's inner screen (unfolded the whole run; display mode switches between 60 and
+120 Hz by itself). Same work as the PC frame for frame. Busy cafe steady medians: 16 customers 1.5-1.7 ms, 40
+customers 2.9-3.1 ms, 60 piled 4.1-4.2 ms; the worst busy frame 6.0 ms, none over 8.3 ms. Loading pauses: cafe entry
+338-375 ms (compiling about 250, pictures 120-160, files 29), main menu 164-183 ms (pictures about 105, compiling
+about 38, files about 30). Full tables: the framework's docs/routes.md, last section. Logs: build/host-phone/.

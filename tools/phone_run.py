@@ -34,6 +34,13 @@ def locked():
     return "isKeyguardShowing=true" in w or "mWakefulness=Awake" not in p
 
 
+def screen():
+    """Which screen is in use (fold state) and its display mode, as the phone reports them."""
+    st = adb("shell", "cmd", "device_state", "print-state", check=False).strip()
+    mode = next((l.strip() for l in adb("shell", "dumpsys", "display", check=False).splitlines() if "mActiveSfDisplayMode" in l), "")
+    return f"device_state={st} {mode[:160]}"
+
+
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     name, opts = sys.argv[1], sys.argv[2:]
@@ -47,16 +54,18 @@ def main():
     adb("push", args_file, f"{FILES}/args.txt"); os.unlink(args_file)
     adb("shell", "am", "force-stop", PKG)
     adb("logcat", "-c")
+    screen_before = screen()
     adb("shell", "am", "start", "-n", f"{PKG}/android.app.NativeActivity")
     t0, log = time.time(), ""
     while time.time() - t0 < 1800:
         time.sleep(5)
         log = adb("logcat", "-d", "-s", "zc_host:*", "DEBUG:*", "libc:*", check=False)
         if "zc_host finished" in log or "Fatal signal" in log or "STOPPED" in log: break
+    log = f"screen before: {screen_before}\nscreen after: {screen()}\n" + log
     (out / f"{name}.log").write_text(log, encoding="utf-8")
     adb("pull", f"{FILES}/build/host/{name}.json", str(out / f"{name}.json"), check=False)
     for line in log.splitlines():
-        if any(k in line for k in ("boot:", "chunk", "stall", "errors:", "STOPPED", "Fatal", "finished", "dropped")): print(line)
+        if any(k in line for k in ("boot:", "chunk", "stall", "errors:", "STOPPED", "Fatal", "finished", "dropped", "window", "screen")): print(line)
     print(f"-> {out / (name + '.log')}")
 
 

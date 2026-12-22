@@ -63,7 +63,7 @@ static Args parse(int argc, char** argv) {
         if (k == "--frames") a.frames = std::stoi(next());
         else if (k == "--name") a.name = next();
         else if (k == "--chunk") a.chunk = std::stoi(next());
-        else if (k == "--trace") a.trace = std::stoi(next());
+        else if (k == "--trace") { std::string v = next(); a.trace = v == "all" ? -2 : std::stoi(v); }   // F, or all (the whole run)
         else if (k == "--play") a.play = true;
         else if (k == "--busy") a.busy = true;
         else if (k == "--pauses") a.pauses = true;          // time picture loading (entry/return probes) and JIT compile work
@@ -202,6 +202,7 @@ int zc_main(int argc, char** argv) {
         auto& fs = files(m);
         std::string assets = G + "/original/unpacked/assets", raw = G + "/original/unpacked/res/raw";
         fs.roots = {{"assets/", assets}, {"", assets}, {"res/raw/", raw}};
+        if (a.trace == -2) m.trace = std::fopen((G + "/build/host/" + a.name + "_trace.txt").c_str(), "w");
         install_libc(m);
         install_zlib(m);
         JavaVM vm(m);
@@ -279,7 +280,7 @@ int zc_main(int argc, char** argv) {
             if (f == a.trace) m.trace = std::fopen((out + "/" + a.name + "_trace.txt").c_str(), "w");
             m.call(J + "CapcomRenderer_render", {vm.env, activity, 16});
             auto tr = Clock::now();
-            if (m.trace) { std::fclose(m.trace); m.trace = nullptr; }
+            if (m.trace && a.trace >= 0) { std::fclose(m.trace); m.trace = nullptr; }
             if (a.shots.count(f)) {
                 char p[512]; std::snprintf(p, sizeof p, "%s/%s_f%04d.png", out.c_str(), a.name.c_str(), f);
                 gl.screenshot(p, a.w, a.h);
