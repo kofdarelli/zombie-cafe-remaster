@@ -85,3 +85,8 @@ When something was unclear, the option closest to the original was taken.
   real clock, close / wait 180 s / reopen gives advanceTime 193000 ms (the wait plus the seconds between the cafe's
   save and the reopen). Not settled: one longer real-click run ended without a cafe save; its log cannot tell whether
   the clicks reached the cafe that time (hunt capped). Not tested: another PC without Visual Studio.
+- 2026-12-22, Mac (Apple Silicon): the framework's host (Dynarmic arm64 backend, saved files, stdio, zlib, PNG,
+  silent audio) builds and passes its self-test on a GitHub Actions macos-15-arm64 runner (run 51058929663 of the
+  private framework repo; 17 PASS, 0 failed). Not tested there: the window and GL test (SKIP: the runner opens no
+  window), and the game itself, whose driver and files never go to GitHub. A playable Mac app needs a Mac to build
+  zc_main.cpp with the game's files; not done.
