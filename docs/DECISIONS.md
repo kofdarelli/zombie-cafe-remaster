@@ -134,3 +134,13 @@ When something was unclear, the option closest to the original was taken.
   System Settings > Privacy & Security > Open Anyway (or `xattr -cr` on the app).
 - 2026-12-22, fixed: the app started with no options (Windows ZombieCafe.exe, the Mac app) had silent sound, the test
   default; a launch with no options now also turns sound on. Not heard (tests stay silent).
+- 2026-12-22, the game on GitHub's Mac (owner: "test it on the GitHub Mac", then "Yes, encrypted" to sending the game
+  files): the game files went up once as one AES-256 archive (key in a repo secret) on a temporary branch of the private
+  framework repo; the zc-mac-game workflow built the Mac program on macos-15 (Apple Silicon), ran it headless on Apple's
+  software renderer (RB_HEADLESS=1) and sent the results back encrypted. Afterwards the branch, the secret and the
+  results were deleted (the run's log stays; it holds no game data). Results (evidence B, against the Windows build):
+  2400 frames of the scripted menu-to-cafe run with identical game output per frame (draw calls, vertices, Android
+  calls, code compiled); the four screenshots differ by at most 2 colour levels, plus one 15-pixel column at a tile
+  seam (software renderer rounding); quit dialog Back/No/Back/Yes identical to the PC (485 frames); the cafe saved
+  (playerCafe.caf, globalData.dat); real clock: closed, 60 s wait, reopened, advanceTime 73000. Not covered there:
+  the real window, Retina scaling, mouse and keys, sound output (no sound device), speed on real Mac hardware.
