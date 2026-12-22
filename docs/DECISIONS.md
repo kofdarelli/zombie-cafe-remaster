@@ -151,3 +151,8 @@ When something was unclear, the option closest to the original was taken.
   folder anyway, so it does not reproduce the fault. NOT yet installed or checked on the phone (Wi-Fi debugging off).
 - 2026-12-22, Mac app: minimum macOS is 15, not 12 as written before: the program and GLFW were built on macos-15
   without a lower target. Info.plist corrected.
+- 2026-12-22, the sound effect list is built into the program (owner: "ok"): host/CMakeLists.txt puts data/sounds.tsv in
+  at build time when it is there (the list itself is still never committed), so the phone needs no file for it. A
+  readable file still wins. Builds hold a list from the game: for the owner's use only. Checked on the Android emulator with both list
+  files deleted: "sound list: built in", 202 effects, 2400/2400 frames as on the PC, 0 errors, silent. To install by hand:
+  build/package/android/Zombie Cafe (Android).apk. Not yet installed or heard on the phone.

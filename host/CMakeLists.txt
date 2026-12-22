@@ -5,6 +5,15 @@ if(NOT RB_HOST_DIR)
     message(FATAL_ERROR "RB_HOST_DIR: the framework's runtime/host folder (runtime/host/build.py passes it)")
 endif()
 add_subdirectory(${RB_HOST_DIR} rbhost)
+# the sound effect list (data/sounds.tsv, made here by tools/sound_map.py, never committed) goes into the program, so
+# playing does not depend on reading that file; without it the program is built with an empty list
+set(ZC_SOUND_LIST "")
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../data/sounds.tsv)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../data/sounds.tsv)
+    file(READ ${CMAKE_CURRENT_SOURCE_DIR}/../data/sounds.tsv ZC_SOUND_LIST)
+endif()
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gen/zc_sound_list.h CONTENT "R\"zc(@ZC_SOUND_LIST@)zc\"\n" @ONLY)
+include_directories(${CMAKE_BINARY_DIR}/gen)
 if(ANDROID)
     # a NativeActivity library: libzc_host.so, packed into an APK by make_apk.py
     set(glue ${ANDROID_NDK}/sources/android/native_app_glue)

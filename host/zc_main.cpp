@@ -501,9 +501,14 @@ int zc_main(int argc, char** argv) {
         {   // the effect table (tools/sound_map.py writes it from the game's own Java)
             std::ifstream t(G + "/data/sounds.tsv");
             if (!t) { t.clear(); t.open(G + "/sounds.tsv"); }    // the phone: a data/ folder made over adb is not readable by the app
-            if (!t) std::printf("sound table: cannot read data/sounds.tsv or sounds.tsv in %s: no sound effects\n", G.c_str());
+            static const char* built_in =
+#include "zc_sound_list.h"
+                ;
+            std::istringstream b(built_in);                      // no file (or a closed folder): the list built into the program
+            std::istream& in = t ? static_cast<std::istream&>(t) : b;
+            std::printf("sound list: %s\n", t ? "from the file" : *built_in ? "built in" : "missing, no sound effects");
             int i; std::string f;
-            while (t >> i >> f) java.effect_files[i] = f;
+            while (in >> i >> f) java.effect_files[i] = f;
         }
         rb::Audio audio;
         if (a.sound >= 0 && audio.init(a.sound == 1)) java.audio = &audio;
