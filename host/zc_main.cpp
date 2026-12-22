@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
@@ -33,6 +35,20 @@
 
 using namespace rb;
 using Clock = std::chrono::steady_clock;
+// The player's own folder on a PC: Windows %APPDATA%, macOS ~/Library/Application Support, else $XDG_DATA_HOME or
+// ~/.local/share; then "Zombie Cafe Remaster"
+static std::string user_folder() {
+    auto env = [](const char* k) { const char* v = std::getenv(k); return std::string(v ? v : ""); };
+#if defined(_WIN32)
+    std::string base = env("APPDATA");
+#elif defined(__APPLE__)
+    std::string base = env("HOME").empty() ? "" : env("HOME") + "/Library/Application Support";
+#else
+    std::string base = !env("XDG_DATA_HOME").empty() ? env("XDG_DATA_HOME") : env("HOME").empty() ? "" : env("HOME") + "/.local/share";
+#endif
+    return base.empty() ? "." : base + "/Zombie Cafe Remaster";
+}
+
 static const std::string PKG = "com/capcom/zombiecafeandroid/CC_Android.";
 static const std::string J = "Java_com_capcom_zombiecafeandroid_";
 
@@ -48,8 +64,14 @@ struct Args {
     std::set<int> shots;
     std::vector<std::string> peek;   // symbols whose first bytes are printed at the end (game constants)
     std::map<int, std::vector<std::pair<float, float>>> taps;
+    struct Drag { float x0, y0, x1, y1; int frames; };
+    std::map<int, Drag> drags;
+    std::set<int> back;                     // --back f,f: press Back at these frames              // --drag "f:x0,y0,x1,y1,n;...": press at f, move over n frames, release
     bool window = true, play = false, busy = false;
     std::vector<std::string> count;
+    std::string save_dir;                   // --save-dir D: keep saves there (across runs). Default: with --play the
+                                            // player's own folder (user_dir/save), else a fresh folder per test run
+    std::string user_dir;                   // --user-dir D (the phone passes its files folder); PC: see user_folder()
     int sound = 0;                       // 0 silent (null audio device), 1 audible (--sound), -1 none at all (--no-sound)
     bool pauses = false, fastmem = false;
     int calibrate = -1;
@@ -79,6 +101,8 @@ static Args parse(int argc, char** argv) {
         else if (k == "--calibrate") a.calibrate = std::stoi(next());   // at frame F: drop all compiled code first
         else if (k == "--fastmem") a.fastmem = true;
         else if (k == "--compile-us") a.compile_us = std::stod(next());
+        else if (k == "--save-dir") a.save_dir = next();
+        else if (k == "--user-dir") a.user_dir = next();
         else if (k == "--count") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) a.count.push_back(t); }   // calls of these guest functions
         else if (k == "--peek") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) a.peek.push_back(t); }
         else if (k == "--open") a.open_at = std::stoi(next());   // at frame F: every tutorial step done, cafe door open
@@ -89,6 +113,11 @@ static Args parse(int argc, char** argv) {
         else if (k == "--finish") a.finish = true;
         else if (k == "--no-fit") a.no_fit = true;
         else if (k == "--window-size") std::sscanf(next().c_str(), "%dx%d", &a.win_w, &a.win_h);
+        else if (k == "--back") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) if (!t.empty()) a.back.insert(std::stoi(t)); }
+        else if (k == "--drag") {
+            std::stringstream s(next()); std::string t;
+            while (std::getline(s, t, ';')) { int f; Args::Drag d; if (std::sscanf(t.c_str(), "%d:%f,%f,%f,%f,%d", &f, &d.x0, &d.y0, &d.x1, &d.y1, &d.frames) == 6) a.drags[f] = d; }
+        }
         else if (k == "--taps") {
             std::stringstream s(next()); std::string t;
             while (std::getline(s, t, ';')) {
@@ -107,7 +136,8 @@ struct Java {
     std::map<std::string, i64> iprefs; std::map<std::string, std::string> sprefs;
     std::vector<std::vector<std::string>> dialogs;
     std::vector<std::string> sounds;
-    std::map<std::string, std::string> options_read;     // option key -> default the game passed (first read)
+    std::map<std::string, std::string> options_read;
+    int saves_written = 0;     // option key -> default the game passed (first read)
     // sound, as CC_Android and SoundManager do it (read from classes.dex): effects by number from the table that
     // ZombieCafeAndroid.addSounds builds (data/sounds.tsv), one player per effect, restarted when played again, at
     // most 8 alive (the oldest is stopped); music by id from assets/, looping, stopMusic only pauses.
@@ -152,14 +182,44 @@ struct Java {
         audio->loop(p, false); audio->volume(p, vol); audio->play(p);
     }
 
+    // CC_Android's file rule (read from classes.dex): a name containing one of these is the app's own saved file
+    // (openFileInput, the files folder) and is never looked for in the APK; any other name is read from the APK's
+    // assets only. Every write goes to the saved files.
+    static bool is_saved(const std::string& n) {
+        for (const char* k : {".smurfmap", ".smurfsmap", ".dat", ".jpg", ".caf", "2011", "2012", "2013", ".mkt", ".crmhvr"})
+            if (n.find(k) != std::string::npos) return true;
+        return false;
+    }
     std::vector<u8>* asset(const std::string& p0, std::vector<u8>& buf) {
         std::string p = p0; while (!p.empty() && p[0] == '/') p.erase(0, 1);
-        if (fs.read(p, buf) || fs.read("assets/" + p, buf)) return &buf;
+        if (is_saved(p)) return fs.read(p, buf, Files::Saved) ? &buf : nullptr;
+        if (fs.read(p, buf, Files::Packaged) || fs.read("assets/" + p, buf, Files::Packaged)) return &buf;
         return nullptr;
     }
     long long size(const std::string& p0) {
         std::string p = p0; while (!p.empty() && p[0] == '/') p.erase(0, 1);
-        long long n = fs.size(p); return n >= 0 ? n : fs.size("assets/" + p);
+        if (is_saved(p)) return fs.size(p, Files::Saved);
+        long long n = fs.size(p, Files::Packaged); return n >= 0 ? n : fs.size("assets/" + p, Files::Packaged);
+    }
+    // SharedPreferences, kept in <save>/options.txt (one "key<TAB>i|s<TAB>value" a line) so options survive a restart
+    std::string options_file;
+    void save_options() {
+        if (options_file.empty()) return;
+        std::string t;
+        for (auto& [k, v] : iprefs) t += k + "\ti\t" + std::to_string(v) + "\n";
+        for (auto& [k, v] : sprefs) t += k + "\ts\t" + v + "\n";
+        fs.write("options.txt", std::vector<u8>(t.begin(), t.end()));
+    }
+    void load_options() {
+        std::vector<u8> b;
+        if (!fs.read("options.txt", b, Files::Saved)) return;
+        std::stringstream in(std::string(b.begin(), b.end())); std::string line;
+        while (std::getline(in, line)) {
+            auto t1 = line.find('\t'), t2 = line.find('\t', t1 + 1);
+            if (t1 == std::string::npos || t2 == std::string::npos) continue;
+            std::string k = line.substr(0, t1), v = line.substr(t2 + 1);
+            if (line[t1 + 1] == 'i') iprefs[k] = std::stoll(v); else sprefs[k] = v;
+        }
     }
     void install() {
         auto& M = vm.methods;
@@ -171,11 +231,19 @@ struct Java {
             std::vector<u8> b; if (!asset(S(a[0]), b)) return JArg{}; return v.B(std::move(b));
         };
         M[PKG + "fromNative_fileWrite"] = [this, S](JavaVM& v, std::vector<JArg>& a) {
-            auto o = v.obj(a.back().h); fs.write(S(a[0]), o ? o->bytes : std::vector<u8>{}); return JavaVM::I(1);
+            // fileWrite(name, at, length, bytes): openFileOutput(name, MODE_PRIVATE) empties the file, the channel moves
+            // to `at`, then the first `length` bytes are written: `at` zero bytes, then the data
+            auto o = v.obj(a[3].h);
+            size_t at = size_t(std::max<i64>(0, a[1].i)), n = o ? std::min<size_t>(o->bytes.size(), size_t(std::max<i64>(0, a[2].i))) : 0;
+            std::vector<u8> data(at, 0);
+            if (n) data.insert(data.end(), o->bytes.begin(), o->bytes.begin() + n);
+            fs.write(S(a[0]), data);
+            saves_written++;
+            return JavaVM::I(1);
         };
         M[PKG + "fromNative_fileDelete"] = [this, S](JavaVM&, std::vector<JArg>& a) { fs.remove(S(a[0])); return JavaVM::I(1); };
         M[PKG + "fromNative_fileRename"] = [this, S](JavaVM&, std::vector<JArg>& a) {
-            std::vector<u8> b; if (fs.read(S(a[0]), b)) { fs.write(S(a[1]), b); fs.remove(S(a[0])); } return JavaVM::I(1);
+            std::vector<u8> b; if (fs.read(S(a[0]), b, Files::Saved)) { fs.write(S(a[1]), b); fs.remove(S(a[0])); } return JavaVM::I(1);
         };
         // options (SharedPreferences)
         M[PKG + "fromNative_CCOptionsInit"] = [](JavaVM&, std::vector<JArg>&) { return JArg{}; };
@@ -184,7 +252,7 @@ struct Java {
                 options_read.emplace(S(a[0]), std::to_string(a[1].i));
                 auto it = iprefs.find(S(a[0])); return JavaVM::I(it == iprefs.end() ? a[1].i : it->second);
             };
-            M[PKG + "fromNative_CCOptionsSet" + n] = [this, S](JavaVM&, std::vector<JArg>& a) { iprefs[S(a[0])] = a[1].i; return JArg{}; };
+            M[PKG + "fromNative_CCOptionsSet" + n] = [this, S](JavaVM&, std::vector<JArg>& a) { iprefs[S(a[0])] = a[1].i; save_options(); return JArg{}; };
         }
         M[PKG + "fromNative_CCOptionsGetFloat"] = [this, S](JavaVM&, std::vector<JArg>& a) {
             options_read.emplace(S(a[0]), std::to_string(a[1].d));
@@ -192,9 +260,9 @@ struct Java {
             std::memcpy(&d, &it->second, 8); return JavaVM::F(d);
         };
         M[PKG + "fromNative_CCOptionsSetFloat"] = [this, S](JavaVM&, std::vector<JArg>& a) {
-            i64 v; std::memcpy(&v, &a[1].d, 8); iprefs[S(a[0])] = v; return JArg{};
+            i64 v; std::memcpy(&v, &a[1].d, 8); iprefs[S(a[0])] = v; save_options(); return JArg{};
         };
-        M[PKG + "fromNative_CCOptionsSetString"] = [this, S](JavaVM&, std::vector<JArg>& a) { sprefs[S(a[0])] = S(a[1]); return JArg{}; };
+        M[PKG + "fromNative_CCOptionsSetString"] = [this, S](JavaVM&, std::vector<JArg>& a) { sprefs[S(a[0])] = S(a[1]); save_options(); return JArg{}; };
         M[PKG + "fromNative_CCOptionsGetString"] = [this, S](JavaVM& v, std::vector<JArg>& a) {
             auto it = sprefs.find(S(a[0])); if (it == sprefs.end() && !a[1].h) return JArg{};
             return text_bytes(v, it == sprefs.end() ? S(a[1]) : it->second);
@@ -329,6 +397,20 @@ int zc_main(int argc, char** argv) {
         Java java{vm, fs};
         java.install();
         java.root = G + "/original/unpacked";
+        {   // the app's saved files: a folder that outlives the run (tests: a new one each run unless --save-dir)
+            namespace sfs = std::filesystem;
+            bool fresh = a.save_dir.empty() && !a.play;           // a test run: its own empty folder, never the player's
+            std::string sd = !a.save_dir.empty() ? a.save_dir
+                           : a.play ? (a.user_dir.empty() ? user_folder() : a.user_dir) + "/save"
+                           : out + "/" + a.name + "_save";
+            std::error_code ec;
+            if (fresh) sfs::remove_all(sd, ec);
+            sfs::create_directories(sd, ec);
+            fs.save_dir = sd;
+            java.options_file = "options.txt";
+            java.load_options();
+            std::printf("saves: %s (%zu options kept)\n", sd.c_str(), java.iprefs.size() + java.sprefs.size());
+        }
         {   // the effect table (tools/sound_map.py writes it from the game's own Java)
             std::ifstream t(G + "/data/sounds.tsv");
             int i; std::string f;
@@ -396,19 +478,40 @@ int zc_main(int argc, char** argv) {
         for (int f = 0; a.play || f < a.frames; f++) {
             if (a.window && !win.pump()) break;
             refit(f);
-            for (auto& [x, y] : a.taps[f]) {
-                m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(x), f2u(y)});
-                ups[f + 4].push_back({x, y});
+            // the Java passes (x, y, 0) to mouseDown/mouseUp, and moves as mouseMove(float[] {x, y, 0, 0}, 1)
+            auto down = [&](float x, float y) { m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(x), f2u(y), 0}); };
+            auto up = [&](float x, float y) { m.call(J + "ZombieCafeAndroid_mouseUp", {vm.env, activity, f2u(x), f2u(y), 0}); };
+            auto move = [&](float x, float y) {
+                u32 arr = vm.ints({i32(f2u(x)), i32(f2u(y)), 0, 0});
+                m.call(J + "ZombieCafeAndroid_mouseMove", {vm.env, activity, arr, 1});
+            };
+            for (auto& [x, y] : a.taps[f]) { down(x, y); ups[f + 4].push_back({x, y}); }
+            for (auto& [f0, d] : a.drags) {     // scripted drags: press, n moves along the line, release
+                if (f == f0) down(d.x0, d.y0);
+                else if (f > f0 && f <= f0 + d.frames) { float t = float(f - f0) / d.frames; move(d.x0 + (d.x1 - d.x0) * t, d.y0 + (d.y1 - d.y0) * t); }
+                else if (f == f0 + d.frames + 1) up(d.x1, d.y1);
             }
-            for (auto& [x, y] : ups[f]) m.call(J + "ZombieCafeAndroid_mouseUp", {vm.env, activity, f2u(x), f2u(y)});
+            for (auto& [x, y] : ups[f]) up(x, y);
             ups.erase(f);
-            // touches from the window: down now, up on a later frame (the game keeps one pending touch per frame)
+            // touches from the window: down now, moves (the last one of the frame), up on a later frame (the game
+            // keeps one pending touch per frame)
+            bool have_move = false; float mx = 0, my = 0;
             for (auto t : win.touches) {
-                if (!gl.to_game(t.x, t.y) && t.down) continue;   // a press on the black bars
-                if (t.down) m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(t.x), f2u(t.y)});
+                bool inside = gl.to_game(t.x, t.y);
+                t.x = std::clamp(t.x, 0.0f, float(a.w - 1)); t.y = std::clamp(t.y, 0.0f, float(a.h - 1));
+                if (t.down) { if (inside) down(t.x, t.y); }      // a press on the black bars does nothing
+                else if (t.move) { have_move = true; mx = t.x; my = t.y; }
                 else ups[f + 1].push_back({t.x, t.y});
             }
+            if (have_move) move(mx, my);
             win.touches.clear();
+            // Back: ZombieCafeAndroid.onBackPressed calls HandleBackButton(); when it says true (and no dialog is up)
+            // the Java shows its quit dialog, which needs the dialog screen (not drawn yet): logged for now
+            int presses = win.back + int(a.back.count(f)); win.back = 0;
+            for (int k = 0; k < presses; k++) {
+                u32 r = m.call(J + "ZombieCafeAndroid_HandleBackButton", {vm.env, activity});
+                std::printf("frame %d: Back -> HandleBackButton %s\n", f, (r & 0xFF) ? "true (the Java would ask to quit)" : "false (handled by the game)");
+            }
             if (java.dialogs.size() > answered) {
                 auto& d = java.dialogs[answered++];
                 std::printf("frame %d: dialog \"%s\" -> answered\n", f, d.size() > 1 ? d[1].c_str() : "");
@@ -523,7 +626,7 @@ int zc_main(int argc, char** argv) {
         { bool first = true; for (auto& [k, v] : m.unknown) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
         js << "},\n \"jni_missing\": {";
         { bool first = true; for (auto& [k, v] : vm.missing) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
-        js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"sounds\": " << java.sounds.size() << ", \"sound_plays_started\": " << audio.started << ", \"options_read\": {" << [&] {
+        js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"saves_written\": " << java.saves_written << ", \"sounds\": " << java.sounds.size() << ", \"sound_plays_started\": " << audio.started << ", \"options_read\": {" << [&] {
             std::string o; for (auto& [k, v] : java.options_read) o += (o.empty() ? "" : ", ") + jstr(k) + ": " + jstr(v); return o; }() << "}"
            << ", \"sound_log\": [" << [&] {
             std::string o; for (size_t i = 0; i < java.sounds.size() && i < 5000; i++) o += (i ? ", " : "") + jstr(java.sounds[i]); return o; }() << "]" << ", \"textures_uploaded\": " << gl.tex_uploads

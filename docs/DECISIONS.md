@@ -34,3 +34,17 @@ When something was unclear, the option closest to the original was taken.
   Tests stay silent (miniaudio's null device: sounds play, end and report as on a phone); --sound to hear it.
   Music: the Java's onResume starts music 0 itself (fromNative_startMusic(0) -> "Music/Zombie Theme V1.ogg") and
   calls the native SoundManager.setEnabled(true); the host now does both once the game has called initSound.
+- 2026-12-22, input (owner: "Yes, continue"): as SmurfsGLSurfaceView.myTouchEvent does it (read from classes.dex):
+  the first finger only; mouseDown(x, y, 0), mouseUp(x, y, 0), moves as mouseMove(float[] {x, y, 0, 0}, 1).
+  PC: the left button, moves while it is held. Phone: DOWN, MOVE, UP of the first finger. Window pixels map to
+  game pixels through the fitted picture; a press on the black bars does nothing, a drag that leaves the
+  picture is held at its edge. Back (phone key) calls HandleBackButton like onBackPressed; when it answers true
+  the Java shows a quit dialog, which the host only logs so far. PC key for Back: OPEN (proposed: Esc and the
+  mouse's back button; right click stays free).
+- 2026-12-22, saving: CC_Android's own rule, read from classes.dex: a file name containing .smurfmap, .smurfsmap,
+  .dat, .jpg, .caf, 2011, 2012, 2013, .mkt or .crmhvr is the app's saved file, any other name comes from the
+  APK's assets; fileWrite(name, at, length, bytes) replaces the file. Options (SharedPreferences) are kept in
+  options.txt beside the saves. Where: real play (--play) uses the player's folder (Windows %APPDATA%, macOS
+  ~/Library/Application Support, Linux ~/.local/share, then "Zombie Cafe Remaster/save"; on the phone the app's
+  private files folder); every test run gets its own empty folder under build/host unless --save-dir is given.
+  Checked: a kept save makes Play go straight into the cafe; a fresh one shows the chef picker.

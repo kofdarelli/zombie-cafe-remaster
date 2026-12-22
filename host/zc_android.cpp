@@ -42,10 +42,15 @@ static void on_cmd(android_app* app, int32_t cmd) {
 }
 
 static int32_t on_input(android_app*, AInputEvent* e) {
+    if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY && AKeyEvent_getKeyCode(e) == AKEYCODE_BACK) {
+        if (AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_UP) rb::android_back();
+        return 1;                                        // ours: the system must not close the app
+    }
     if (AInputEvent_getType(e) != AINPUT_EVENT_TYPE_MOTION) return 0;
     int32_t act = AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK;
-    if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_UP)   // the game takes one finger
-        rb::android_touch(act == AMOTION_EVENT_ACTION_DOWN, AMotionEvent_getX(e, 0), AMotionEvent_getY(e, 0));
+    float x = AMotionEvent_getX(e, 0), y = AMotionEvent_getY(e, 0);         // the game takes the first finger
+    if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_UP) rb::android_touch(act == AMOTION_EVENT_ACTION_DOWN, x, y);
+    else if (act == AMOTION_EVENT_ACTION_MOVE) rb::android_touch(false, x, y, true);
     return 1;
 }
 
@@ -71,12 +76,14 @@ void android_main(android_app* app) {
     ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON, 0);   // no settings changed: only while running
     std::printf("zc_host: window %dx%d\n", ANativeWindow_getWidth(app->window), ANativeWindow_getHeight(app->window));
     std::string dir = app->activity->externalDataPath ? app->activity->externalDataPath : "";
-    std::vector<std::string> words = {"zc_host", dir};
+    // saves of real play go to the app's private files folder, as the original's getFilesDir (tests keep their own)
+    std::string user = app->activity->internalDataPath ? app->activity->internalDataPath : dir;
+    std::vector<std::string> words = {"zc_host", dir, "--user-dir", user};
     std::ifstream f(dir + "/args.txt");
     for (std::string w; f >> w;) words.push_back(w);
     std::vector<char*> argv;
     for (auto& w : words) argv.push_back(w.data());
-    std::printf("zc_host: game folder %s, %zu options\n", dir.c_str(), words.size() - 2);
+    std::printf("zc_host: game folder %s, %zu options\n", dir.c_str(), words.size() - 4);
     // the pump: a lost window (folding moves the app to the other screen) waits for the new one, then draws on it
     rb::set_android_window(app->window, [] {
         if (!poll(0)) return false;
