@@ -21,8 +21,9 @@ When something was unclear, the option closest to the original was taken.
   on while it runs; no phone setting is changed. Game files are copied to the app's own folder, never put in the APK.
 
 - 2026-12-22, platforms: the owner asked for "also windows and mac app" for this game. Mac added (project.toml).
-  Windows app = the same host as an app with its own window. Mac build needs a Mac to compile on; open question for
-  the owner: which Mac (Apple Silicon or Intel), and whether it is signed (needs a paid Apple developer account).
+  Windows app = the same host as an app with its own window. Mac build needs a Mac to compile on.
+  2026-12-22, owner: "silicon mac" -> Apple Silicon (arm64; Dynarmic's arm64 backend, as on the phone).
+  Open, explained to the owner: signed or unsigned (signing needs a paid Apple developer account).
 - 2026-12-22, open questions answered (relayed from the owner: "Yes, go with those"): original bugs kept for now,
   fix any that annoy later; raids against the 14 built-in cafes kept if they work offline, friends and gifts dropped;
   purchases replaced by cheat switches, off by default. The clock was not asked: still open (RECON.md section 9).

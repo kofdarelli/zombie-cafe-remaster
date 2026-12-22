@@ -126,4 +126,4 @@ The user decides; `project.toml` already says `route-b`.
    the game (not yet confirmed in the code).
    Recommended: keep the real clock as the original does (a run is "played" as on a phone), with the time saved in the
    save file; a speed switch (off by default) can come with the PC layer. Not yet put to the owner.
-7. Platforms: Windows, Android and Mac (Mac asked 2026-12-22; open: which Mac, and signed or not).
+7. Platforms: Windows, Android and Mac on Apple Silicon (owner, 2026-12-22); open: signed or not.
