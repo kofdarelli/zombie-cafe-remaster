@@ -115,3 +115,10 @@ When something was unclear, the option closest to the original was taken.
   p99 13.9, 4 frames over 16.7 ms, matching the earlier paced runs). So it stays off by default (default, not asked)
   until paced 16 / 40 / 60 runs with and without it, and with an 8.3 ms target, show a gain; the phone's options
   file carries --no-hint until then.
+- 2026-12-22, real phone, cover screen (folded, 60 Hz, the game turns sideways: window 2376x968, picture 1452x968,
+  bars at the sides): real Back opens the quit dialog and No closes it, real taps go into the cafe, the cafe saves,
+  close / 30 s / reopen gives advanceTime 50000 ms; no crash. Speed, paced at 60 fps (one run each, charging,
+  thermal 0, 28-29 C): 16 customers 9.80 / 10.50 / 20.5 ms (median / p99 / max), 1 frame over 16.7 ms; 40: 11.98 /
+  13.34 / 20.8 ms, 2; 60 at the shut door: 12.24 / 13.60 / 14.8 ms, 0. Unpaced 40: 2.94 / 3.27 / 5.75 ms (the smaller
+  picture costs less than the inner screen's 3.84 ms). Cafe entry pause 321-398 ms. Not tested: folding or unfolding
+  while the game runs (the earlier "window lost" was a LinkedIn link opening, at 15:33:09, not a fold).
