@@ -90,3 +90,11 @@ When something was unclear, the option closest to the original was taken.
   private framework repo; 17 PASS, 0 failed). Not tested there: the window and GL test (SKIP: the runner opens no
   window), and the game itself, whose driver and files never go to GitHub. A playable Mac app needs a Mac to build
   zc_main.cpp with the game's files; not done.
+- 2026-12-22, real phone (Galaxy Z Fold6, unfolded 2160x1856, over Wi-Fi adb, current arm64 build installed over the old
+  one, data kept): picture 2160x1440, full width, black bars above and below (3:2 game on a near-square screen); real
+  Back on the title opens the quit dialog (game art, drawn right), a real tap on No closes it; real taps go from the
+  title into the cafe; the cafe save is written; close, wait 60 s, reopen: advanceTime 80000 ms (wait plus the
+  seconds since the save); no crash, errors 0. Sound: music starts (silent output), but effects found no table:
+  data/sounds.tsv was in a folder made by adb's shell user, which the app cannot read (the app's own folders
+  work). To fix: let the app make data/ itself, or chmod it when pushing. Not tested on this build: folding, Yes in
+  the dialog on the phone, audible sound, frame times and the 40-customer run (battery was low).
