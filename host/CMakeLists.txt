@@ -18,5 +18,10 @@ else()
     if(WIN32)
         add_custom_command(TARGET zc_host POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
                            $<TARGET_FILE:rb_zlib> $<TARGET_FILE_DIR:zc_host>)
+        # the player's app: the same driver as a windowed program (no console); run with no options it plays from
+        # its own folder (tools/package_windows.py puts the game's files beside it)
+        add_executable(ZombieCafe WIN32 zc_main.cpp)
+        target_compile_definitions(ZombieCafe PRIVATE ZC_APP)
+        target_link_libraries(ZombieCafe PRIVATE rbhost)
     endif()
 endif()

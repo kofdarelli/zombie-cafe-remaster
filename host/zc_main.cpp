@@ -28,6 +28,8 @@
 #include "machine.h"
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>                                     // GetModuleFileNameA; WinMain for the windowed app
 #include <direct.h>
 #define MKDIR(p) _mkdir(p)
 #else
@@ -70,7 +72,9 @@ struct Args {
     std::map<int, Drag> drags;
     std::set<int> back;                     // --back f,f: press Back at these frames              // --drag "f:x0,y0,x1,y1,n;...": press at f, move over n frames, release
     bool window = true, play = false, busy = false, real_clock = false;
-    bool pace = false;                      // --pace: 60 frames a second as in play, but a test run (fixed length)
+    bool pace = false;
+    bool named = false;                     // --name given: a test run, which writes its JSON even with --play
+    bool second_monitor = false;            // --second-monitor: a --play window on the second monitor (tests)                      // --pace: 60 frames a second as in play, but a test run (fixed length)
     std::vector<std::string> count;
     std::string save_dir;                   // --save-dir D: keep saves there (across runs). Default: with --play the
                                             // player's own folder (user_dir/save), else a fresh folder per test run
@@ -93,7 +97,8 @@ static Args parse(int argc, char** argv) {
         std::string k = argv[i];
         auto next = [&]() -> std::string { if (i + 1 >= argc) throw Error(k + " needs a value"); return argv[++i]; };
         if (k == "--frames") a.frames = std::stoi(next());
-        else if (k == "--name") a.name = next();
+        else if (k == "--name") { a.name = next(); a.named = true; }
+        else if (k == "--second-monitor") a.second_monitor = true;
         else if (k == "--chunk") a.chunk = std::stoi(next());
         else if (k == "--trace") { std::string v = next(); a.trace = v == "all" ? -2 : std::stoi(v); }   // F, or all (the whole run)
         else if (k == "--play") a.play = a.real_clock = true;
@@ -413,11 +418,29 @@ static double pct(std::vector<double> v, double p) {
     return v[std::min(v.size() - 1, size_t(p * (v.size() - 1) + 0.5))];
 }
 
+// The folder of this program: the game's files sit beside it in an installed app.
+static std::string exe_dir(const char* argv0) {
+#if defined(_WIN32)
+    char p[1024]; DWORD n = GetModuleFileNameA(nullptr, p, sizeof p);
+    std::string s(p, n);
+#else
+    std::string s = argv0 ? argv0 : ".";
+#endif
+    auto k = s.find_last_of("/\\");
+    return k == std::string::npos ? "." : s.substr(0, k);
+}
+
 int zc_main(int argc, char** argv) {
     try {
+        // no options: the installed app, playing from its own folder
+        std::string self = exe_dir(argc > 0 ? argv[0] : nullptr);
+        std::vector<char*> app_argv;
+        std::string play_flag = "--play";
+        if (argc < 2) { app_argv = {argv[0], self.data(), play_flag.data()}; argc = 3; argv = app_argv.data(); }
         Args a = parse(argc, argv);
+        bool player = a.play && !a.named;                 // a player's run: no test files in the game's folder
         std::string G = a.game, out = G + "/build/host";
-        MKDIR((G + "/build").c_str()); MKDIR(out.c_str());
+        if (!player || !a.shots.empty()) { MKDIR((G + "/build").c_str()); MKDIR(out.c_str()); }
         auto t0 = Clock::now();
         Machine m;
         m.fastmem = a.fastmem;
@@ -459,7 +482,18 @@ int zc_main(int argc, char** argv) {
         std::printf("sound: %s, %zu effects in the table\n", !java.audio ? "off" : a.sound == 1 ? "audible" : "silent (null device)",
                     java.effect_files.size());
         Window win;
-        if (a.window && !win.open(a.win_w ? a.win_w : a.w, a.win_h ? a.win_h : a.h, "Zombie Cafe (route B host)")) throw Error("no GL window");
+        if (a.window && a.play) {
+            // a player's window: on the main monitor, as large as 80% of it allows in the game's shape, with focus,
+            // vsync and the game's icon (icon.ico beside the program, made by tools/package_windows.py)
+            win.activate = !a.second_monitor; win.vsync = true; win.icon = G + "/icon.ico";
+            int sw = 0, sh = 0;
+            if (!a.win_w && Window::screen_area(sw, sh, a.second_monitor)) {
+                double k = std::min(0.8 * sw / a.w, 0.8 * sh / a.h);
+                a.win_w = int(a.w * k); a.win_h = int(a.h * k);
+            }
+        }
+        if (a.window && !win.open(a.win_w ? a.win_w : a.w, a.win_h ? a.win_h : a.h, a.play ? "Zombie Cafe" : "Zombie Cafe (route B host)",
+                                  !a.play || a.second_monitor)) throw Error("no GL window");
         GLES gl(m);
         gl.install();
         m.load(slurp(G + "/original/unpacked/lib/armeabi/libZombieCafeAndroid.so"), 0, "libZombieCafeAndroid.so");
@@ -714,10 +748,10 @@ int zc_main(int argc, char** argv) {
             js << b;
         }
         js << "\n ],\n \"row_fields\": [\"frame\", \"render_ms\", \"host_ms\", \"swap_ms\", \"draws\", \"verts\", \"imports\", \"code_words\", \"picture_ms\", \"picture_code_words\"]\n}\n";
-        std::ofstream(out + "/" + a.name + ".json") << js.str();
+        if (!player) std::ofstream(out + "/" + a.name + ".json") << js.str();
         for (auto& sym : a.count) std::printf("count %s: %d calls, first at frame %d\n", sym.c_str(), counted[sym].first, counted[sym].first ? counted[sym].second : -1);
-        std::printf("errors: %zu, unknown imports: %zu, jni missing: %zu -> %s/%s.json\n", m.errors.size(), m.unknown.size(),
-                    vm.missing.size(), out.c_str(), a.name.c_str());
+        std::printf("errors: %zu, unknown imports: %zu, jni missing: %zu -> %s\n", m.errors.size(), m.unknown.size(),
+                    vm.missing.size(), player ? "(a player's run: no run file)" : (out + "/" + a.name + ".json").c_str());
         for (size_t i = 0; i < m.errors.size() && i < 10; i++) std::printf("  %s\n", m.errors[i].c_str());
         for (auto& sname : a.peek) {
             auto it = m.sym.find(sname);
@@ -733,6 +767,16 @@ int zc_main(int argc, char** argv) {
     }
 }
 
-#ifndef __ANDROID__
+#if defined(_WIN32) && defined(ZC_APP)
+// the windowed app (no console): what it prints goes to log.txt in the player's folder
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    std::string dir = user_folder();
+    std::error_code ec; std::filesystem::create_directories(dir, ec);
+    std::freopen((dir + "/log.txt").c_str(), "w", stdout);
+    std::freopen((dir + "/log.txt").c_str(), "a", stderr);
+    std::setvbuf(stdout, nullptr, _IONBF, 0);            // each line reaches the file at once (a crash keeps it)
+    return zc_main(__argc, __argv);
+}
+#elif !defined(__ANDROID__)
 int main(int argc, char** argv) { return zc_main(argc, argv); }
 #endif

@@ -63,3 +63,25 @@ When something was unclear, the option closest to the original was taken.
   AlertDialog did. Defaults, not asked: YES green on the left, NO red on the right; phone Back does nothing while it
   is open (as the original); on a PC Esc answers No. Checked: PC (open, No, Yes; the frame after No is
   pixel-identical to a run without the dialog) and the Android emulator with real key and touch input.
+- 2026-12-22, Windows app (defaults, not asked): `tools/package_windows.py` makes `build/package/windows/Zombie Cafe/`
+  with ZombieCafe.exe (a windowed program, no console), zlib1.dll and the Visual C++ runtime DLLs it links to (beside it,
+  so no Redistributable install is needed), the game's assets / res/raw / lib/armeabi and data/sounds.tsv, and an icon
+  made from the game's launcher icon. Run with no options it plays from its own folder: real clock, saves in
+  %APPDATA%\Zombie Cafe Remaster\save, its log in %APPDATA%\Zombie Cafe Remaster\log.txt, no test files beside the
+  program. The window opens centred on the main monitor at 80% of its usable area in the game's 3:2 shape, takes focus,
+  uses vsync and shows the game's icon. The folder holds the owner's game files: local only, never committed or
+  published. Not done: an installer, a code signature (Windows SmartScreen may warn on another PC), a Start menu entry.
+- 2026-12-22, closing the window: the game is not told (the original's Java never calls the native pause either). The
+  cafe is saved by the game's own timer (between frames 2400 and 3000 of a run, about 45 s into play), as on a phone,
+  where leaving early also loses the last moments.
+- 2026-12-22, Android emulator (SDK emulator, Pixel 9 Pro x86_64, Android 37, GPU "host"): the x86_64 build starts, draws
+  the same frames as the PC (2400 of 2400 frames with equal draws and vertices; screenshots within about 1% of pixels),
+  takes real touch and Back input, plays its sounds (silent output), saves, shows the quit dialog and quits with Yes,
+  and catches up after close / wait / reopen (advanceTime 239000 ms after about 4 minutes). With the software GPU
+  ("swiftshader_indirect") two large textures fail (GL error 0x500): an emulator limit, not the host's. Emulator frame
+  times are not phone results. The real phone (arm64) check of this version is still to do.
+- 2026-12-22, Windows app checked from a copy in an empty folder with its own APPDATA: a scripted run matches the
+  reference (2400 of 2400 frames); real mouse clicks (window messages) take it from the title into the cafe; with the
+  real clock, close / wait 180 s / reopen gives advanceTime 193000 ms (the wait plus the seconds between the cafe's
+  save and the reopen). Not settled: one longer real-click run ended without a cafe save; its log cannot tell whether
+  the clicks reached the cafe that time (hunt capped). Not tested: another PC without Visual Studio.
