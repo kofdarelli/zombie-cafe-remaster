@@ -19,6 +19,8 @@
 #include "gles.h"
 #include "javavm.h"
 #include "md5.h"
+#include "audio.h"
+#include <deque>
 #include "machine.h"
 
 #ifdef _WIN32
@@ -47,6 +49,8 @@ struct Args {
     std::vector<std::string> peek;   // symbols whose first bytes are printed at the end (game constants)
     std::map<int, std::vector<std::pair<float, float>>> taps;
     bool window = true, play = false, busy = false;
+    std::vector<std::string> count;
+    int sound = 0;                       // 0 silent (null audio device), 1 audible (--sound), -1 none at all (--no-sound)
     bool pauses = false, fastmem = false;
     int calibrate = -1;
     double compile_us = 0;   // JIT compile cost per 4-byte word, when not calibrated in this run
@@ -68,11 +72,14 @@ static Args parse(int argc, char** argv) {
         else if (k == "--chunk") a.chunk = std::stoi(next());
         else if (k == "--trace") { std::string v = next(); a.trace = v == "all" ? -2 : std::stoi(v); }   // F, or all (the whole run)
         else if (k == "--play") a.play = true;
+        else if (k == "--sound") a.sound = 1;
+        else if (k == "--no-sound") a.sound = -1;
         else if (k == "--busy") a.busy = true;
         else if (k == "--pauses") a.pauses = true;          // time picture loading (entry/return probes) and JIT compile work
         else if (k == "--calibrate") a.calibrate = std::stoi(next());   // at frame F: drop all compiled code first
         else if (k == "--fastmem") a.fastmem = true;
         else if (k == "--compile-us") a.compile_us = std::stod(next());
+        else if (k == "--count") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) a.count.push_back(t); }   // calls of these guest functions
         else if (k == "--peek") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) a.peek.push_back(t); }
         else if (k == "--open") a.open_at = std::stoi(next());   // at frame F: every tutorial step done, cafe door open
         else if (k == "--spawn") {   // F,K,N[,B]: from frame F, every K frames, up to N calls of GameStateCafe::spawnCustomer(B)
@@ -100,6 +107,47 @@ struct Java {
     std::map<std::string, i64> iprefs; std::map<std::string, std::string> sprefs;
     std::vector<std::vector<std::string>> dialogs;
     std::vector<std::string> sounds;
+    std::map<std::string, std::string> options_read;     // option key -> default the game passed (first read)
+    // sound, as CC_Android and SoundManager do it (read from classes.dex): effects by number from the table that
+    // ZombieCafeAndroid.addSounds builds (data/sounds.tsv), one player per effect, restarted when played again, at
+    // most 8 alive (the oldest is stopped); music by id from assets/, looping, stopMusic only pauses.
+    rb::Audio* audio = nullptr;
+    std::string root;                                    // the unpacked APK folder, for real file paths
+    std::map<int, std::string> effect_files;
+    std::map<int, int> effect_player; std::deque<int> effect_order;
+    std::map<int, int> music_player; std::map<int, std::string> music_name;
+    void load_music(int id, std::string name) {
+        for (const char* ext : {".mp3", ".wav"}) if (auto k = name.find(ext); k != std::string::npos) name.replace(k, 4, ".ogg");
+        music_name[id] = name;
+        if (!audio) return;
+        if (auto it = music_player.find(id); it != music_player.end()) { audio->close(it->second); music_player.erase(it); }
+        std::string n = name; while (!n.empty() && n[0] == '/') n.erase(0, 1);
+        int p = audio->open(root + "/assets/" + n, true);
+        if (p < 0) { sounds.push_back("music missing " + name); return; }
+        audio->loop(p, true);
+        music_player[id] = p;
+    }
+    void start_effect(int id, float vol) {
+        if (!audio) return;
+        auto it = effect_player.find(id);
+        int p;
+        if (it != effect_player.end()) {
+            p = it->second; audio->pause(p); audio->rewind(p);
+            effect_order.erase(std::find(effect_order.begin(), effect_order.end(), id));
+        } else {
+            auto f = effect_files.find(id);
+            if (f == effect_files.end()) { sounds.push_back("effect without file " + std::to_string(id)); return; }
+            if (effect_order.size() >= 8) {                  // SoundManager keeps 8 players: drop the oldest
+                int old = effect_order.front(); effect_order.pop_front();
+                audio->close(effect_player[old]); effect_player.erase(old);
+            }
+            p = audio->open(root + "/" + f->second, false);
+            if (p < 0) { sounds.push_back("effect file failed " + f->second); return; }
+            effect_player[id] = p;
+        }
+        effect_order.push_back(id);
+        audio->loop(p, false); audio->volume(p, vol); audio->play(p);
+    }
 
     std::vector<u8>* asset(const std::string& p0, std::vector<u8>& buf) {
         std::string p = p0; while (!p.empty() && p[0] == '/') p.erase(0, 1);
@@ -130,11 +178,13 @@ struct Java {
         M[PKG + "fromNative_CCOptionsInit"] = [](JavaVM&, std::vector<JArg>&) { return JArg{}; };
         for (auto n : {"Int", "Bool", "UInt", "UInt64"}) {
             M[PKG + "fromNative_CCOptionsGet" + n] = [this, S](JavaVM&, std::vector<JArg>& a) {
+                options_read.emplace(S(a[0]), std::to_string(a[1].i));
                 auto it = iprefs.find(S(a[0])); return JavaVM::I(it == iprefs.end() ? a[1].i : it->second);
             };
             M[PKG + "fromNative_CCOptionsSet" + n] = [this, S](JavaVM&, std::vector<JArg>& a) { iprefs[S(a[0])] = a[1].i; return JArg{}; };
         }
         M[PKG + "fromNative_CCOptionsGetFloat"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            options_read.emplace(S(a[0]), std::to_string(a[1].d));
             auto it = iprefs.find(S(a[0])); double d; if (it == iprefs.end()) return JavaVM::F(a[1].d);
             std::memcpy(&d, &it->second, 8); return JavaVM::F(d);
         };
@@ -147,6 +197,7 @@ struct Java {
             return text_bytes(v, it == sprefs.end() ? S(a[1]) : it->second);
         };
         // time: as the spike answered (a fixed day), so runs repeat
+        // seconds since 1970: fixed (repeatable runs); open with the clock question (RECON.md section 9)
         M[PKG + "fromNative_CCSecondsSince1970"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1734800000); };
         M[PKG + "fromNative_GetDate"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(0); };
         M[PKG + "fromNative_GetDateString"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "2026-12-21"); };
@@ -164,19 +215,66 @@ struct Java {
         };
         // device
         for (auto n : {"GetGraphicSet", "GetAndroidDevice", "IsAmazon", "IsKindle", "IsConnected", "Connected", "LoggedIn",
-                       "isEffectPlaying", "isMusicPlaying"})
+                       })
             M[PKG + "fromNative_" + n] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(0); };
         M[PKG + "fromNative_GetDeviceID"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "0000000000000000"); };
         M[PKG + "fromNative_GetAndroidID"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "0000000000000000"); };
         M[PKG + "fromNative_GetProductID"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "zombiecafe"); };
         M[PKG + "fromNative_GetCountryCode"] = [this](JavaVM& v, std::vector<JArg>&) { return text_bytes(v, "US"); };
-        // sound: recorded, not played (tests are silent)
-        for (auto n : {"initSound", "SoundsLoaded", "setEffectVolume", "setMusicVolume", "stopEffect", "Facebook2", "showDialog",
-                       "freeDialog", "UpdateWidget", "ProgressBar"})
+        // sound (see the Java struct's sound part); every call is also logged
+        for (auto n : {"Facebook2", "showDialog", "freeDialog", "UpdateWidget", "ProgressBar"})
             M[PKG + "fromNative_" + n] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1); };
-        M[PKG + "fromNative_loadEffect"] = [this, S](JavaVM&, std::vector<JArg>& a) { sounds.push_back("load " + S(a[1])); return JavaVM::I(1); };
-        M[PKG + "fromNative_loadMusic"] = [this, S](JavaVM&, std::vector<JArg>& a) { sounds.push_back("music " + S(a[1])); return JavaVM::I(1); };
-        M[PKG + "fromNative_startEffect"] = [this](JavaVM&, std::vector<JArg>& a) { sounds.push_back("play " + std::to_string(a[0].i)); return JavaVM::I(1); };
+        // these four do nothing in the Java and return true (isEffectPlaying too: the game is told an effect plays)
+        for (auto n : {"loadEffect", "unloadEffect", "stopEffect", "isEffectPlaying"})
+            M[PKG + "fromNative_" + n] = [this, n](JavaVM&, std::vector<JArg>& a) {
+                if (std::string(n) == "loadEffect") sounds.push_back("load " + std::to_string(a[0].i));
+                return JavaVM::I(1);
+            };
+        M[PKG + "fromNative_initSound"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1); };
+        M[PKG + "fromNative_SoundsLoaded"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1); };
+        M[PKG + "fromNative_startEffect"] = [this](JavaVM&, std::vector<JArg>& a) {
+            sounds.push_back("play " + std::to_string(a[0].i));
+            start_effect(int(a[0].i), float(a[1].d));
+            return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_setEffectVolume"] = [this](JavaVM&, std::vector<JArg>& a) {
+            sounds.push_back("effect volume " + std::to_string(a[0].i) + " " + std::to_string(a[1].d));
+            if (auto it = effect_player.find(int(a[0].i)); audio && it != effect_player.end()) audio->volume(it->second, float(a[1].d));
+            return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_loadMusic"] = [this, S](JavaVM&, std::vector<JArg>& a) {
+            sounds.push_back("music " + S(a[1])); load_music(int(a[0].i), S(a[1])); return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_startMusic"] = [this](JavaVM&, std::vector<JArg>& a) {
+            int id = int(a[0].i);
+            sounds.push_back("start music " + std::to_string(id));
+            if (audio && !music_player.count(id) && music_name.count(id)) load_music(id, music_name[id]);
+            if (auto it = music_player.find(id); audio && it != music_player.end() && !audio->playing(it->second)) audio->play(it->second);
+            return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_stopMusic"] = [this](JavaVM&, std::vector<JArg>& a) {
+            if (auto it = music_player.find(int(a[0].i)); audio && it != music_player.end()) audio->pause(it->second);
+            return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_setMusicVolume"] = [this](JavaVM&, std::vector<JArg>& a) {
+            sounds.push_back("music volume " + std::to_string(a[0].i) + " " + std::to_string(a[1].d));
+            if (auto it = music_player.find(int(a[0].i)); audio && it != music_player.end()) audio->volume(it->second, float(a[1].d));
+            return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_setMusicLoop"] = [](JavaVM&, std::vector<JArg>&) { return JavaVM::I(1); };   // Java only logs
+        M[PKG + "fromNative_isMusicPlaying"] = [this](JavaVM&, std::vector<JArg>& a) {
+            auto it = music_player.find(int(a[0].i));
+            return JavaVM::I(audio && it != music_player.end() && audio->playing(it->second));
+        };
+        M[PKG + "fromNative_unloadMusic"] = [this](JavaVM&, std::vector<JArg>& a) {
+            if (auto it = music_player.find(int(a[0].i)); audio && it != music_player.end()) { audio->close(it->second); music_player.erase(it); }
+            return JavaVM::I(1);
+        };
+        M[PKG + "fromNative_freeSound"] = [this](JavaVM&, std::vector<JArg>&) {
+            if (audio) audio->close_all();
+            effect_player.clear(); effect_order.clear(); music_player.clear();
+            return JavaVM::I(1);
+        };
         // dialogs: remembered; the driver answers the first button next frame
         M[PKG + "fromNative_initDialog"] = [this, S](JavaVM&, std::vector<JArg>& a) {
             std::vector<std::string> d = {std::to_string(a[0].i)};
@@ -226,6 +324,16 @@ int zc_main(int argc, char** argv) {
         JavaVM vm(m);
         Java java{vm, fs};
         java.install();
+        java.root = G + "/original/unpacked";
+        {   // the effect table (tools/sound_map.py writes it from the game's own Java)
+            std::ifstream t(G + "/data/sounds.tsv");
+            int i; std::string f;
+            while (t >> i >> f) java.effect_files[i] = f;
+        }
+        rb::Audio audio;
+        if (a.sound >= 0 && audio.init(a.sound == 1)) java.audio = &audio;
+        std::printf("sound: %s, %zu effects in the table\n", !java.audio ? "off" : a.sound == 1 ? "audible" : "silent (null device)",
+                    java.effect_files.size());
         Window win;
         if (a.window && !win.open(a.win_w ? a.win_w : a.w, a.win_h ? a.win_h : a.h, "Zombie Cafe (route B host)")) throw Error("no GL window");
         GLES gl(m);
@@ -241,6 +349,10 @@ int zc_main(int argc, char** argv) {
             m.probe("_ZN4Cafe4tickEl", [&cafe](Machine& m) { cafe = m.arg(0); });
             m.probe("_ZN14TutorialSystem4tickEl", [&tutorial](Machine& m) { tutorial = m.arg(0); });
         }
+        std::map<std::string, std::pair<int, int>> counted;     // symbol -> calls, first frame
+        int cur_frame = -1;
+        for (auto& sym : a.count)
+            m.probe(sym, [&counted, &cur_frame, sym](Machine&) { auto& c = counted[sym]; if (!c.first++) c.second = cur_frame; });
         int spawned = 0;
         double pic_s = 0; u64 pic_words = 0;
         m.call("JNI_OnLoad", {vm.vm, 0});
@@ -306,6 +418,7 @@ int zc_main(int argc, char** argv) {
                 if (!cafe_state) std::printf("frame %d: no cafe screen yet, no customer spawned\n", f);
                 else { m.call("_ZN13GameStateCafe13spawnCustomerEb", {cafe_state, u32(a.spawn_arg)}); spawned++; }
             }
+            cur_frame = f;
             gl.new_frame();
             double h0 = m.host_seconds; u64 s0 = m.svc_count, cw0 = m.code_words, pw0 = pic_words; double p0 = pic_s;
             if (f == a.calibrate) m.clear_code_cache();
@@ -396,7 +509,10 @@ int zc_main(int argc, char** argv) {
         { bool first = true; for (auto& [k, v] : m.unknown) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
         js << "},\n \"jni_missing\": {";
         { bool first = true; for (auto& [k, v] : vm.missing) { js << (first ? "" : ", ") << jstr(k) << ": " << v; first = false; } }
-        js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"sounds\": " << java.sounds.size() << ", \"textures_uploaded\": " << gl.tex_uploads
+        js << "},\n \"dialogs\": " << java.dialogs.size() << ", \"sounds\": " << java.sounds.size() << ", \"sound_plays_started\": " << audio.started << ", \"options_read\": {" << [&] {
+            std::string o; for (auto& [k, v] : java.options_read) o += (o.empty() ? "" : ", ") + jstr(k) + ": " + jstr(v); return o; }() << "}"
+           << ", \"sound_log\": [" << [&] {
+            std::string o; for (size_t i = 0; i < java.sounds.size() && i < 5000; i++) o += (i ? ", " : "") + jstr(java.sounds[i]); return o; }() << "]" << ", \"textures_uploaded\": " << gl.tex_uploads
            << ", \"heap_used\": " << m.heap_used() << ", \"live_java_objects\": " << vm.live() << ", \"stop\": " << jstr(stop) << ",\n \"rows\": [";
         for (size_t i = 0; i < rows.size(); i++) {
             char b[260];
@@ -407,6 +523,7 @@ int zc_main(int argc, char** argv) {
         }
         js << "\n ],\n \"row_fields\": [\"frame\", \"render_ms\", \"host_ms\", \"swap_ms\", \"draws\", \"verts\", \"imports\", \"code_words\", \"picture_ms\", \"picture_code_words\"]\n}\n";
         std::ofstream(out + "/" + a.name + ".json") << js.str();
+        for (auto& sym : a.count) std::printf("count %s: %d calls, first at frame %d\n", sym.c_str(), counted[sym].first, counted[sym].first ? counted[sym].second : -1);
         std::printf("errors: %zu, unknown imports: %zu, jni missing: %zu -> %s/%s.json\n", m.errors.size(), m.unknown.size(),
                     vm.missing.size(), out.c_str(), a.name.c_str());
         for (size_t i = 0; i < m.errors.size() && i < 10; i++) std::printf("  %s\n", m.errors[i].c_str());

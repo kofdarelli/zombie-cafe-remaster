@@ -29,3 +29,9 @@ When something was unclear, the option closest to the original was taken.
 - 2026-12-22, the picture fills the screen: scaled as far as its 3:2 shape allows, centred, black bars; touches map
   back the same way. The GPU draws at the screen's own resolution (the game's viewport calls are mapped), so the
   timing at full size includes the real drawing cost.
+- 2026-12-22, sound (owner: "Yes, add them"): miniaudio 0.11.22 and stb_vorbis 1.22 (public domain / MIT-0), fetched
+  into runtime/host/third_party/audio. Stand-ins follow CC_Android and SoundManager as read from classes.dex.
+  Tests stay silent (miniaudio's null device: sounds play, end and report as on a phone); --sound to hear it.
+  Open: the game never starts its music in our runs (it asks isMusicPlaying every frame in the cafe, sets the music
+  volume to 1, but never calls startMusic or loadMusic). Not the frozen seconds clock: with it moving, effects still
+  play and music still does not start. Next: read what ZombieCafe::IsMusicPlaying's caller waits for.
