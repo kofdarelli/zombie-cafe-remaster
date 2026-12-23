@@ -1,10 +1,12 @@
-"""Check the PC layer (full screen, mute, options screen, quit dialog, help pages) through the built Windows host.
+"""Check the PC layer (full screen, mute, options and controls pages, keys, zoom, toxin switch, speed, save slots, quit
+dialog, help pages) through the built Windows host.
 
     python tools/check_pc_layer.py <out folder>
 
 Silent, in test windows. Prints one line per check, then MATCH, or FAIL and exit code 1. Saves go to the out folder.
 """
-import json, re, subprocess, sys
+import json, re, shutil, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 GAME = Path(__file__).resolve().parents[1]
@@ -23,16 +25,64 @@ def run(name, save, *opts):
     return r.stdout, json.loads((GAME / "build" / "host" / f"{name}.json").read_text())
 
 
+def cafe_checks(out):
+    """The keys and switches that need an open cafe. It is made here from a new game: chef, tutorial skipped, to the menu."""
+    from PIL import Image, ImageChops
+    made = out / "made"; shutil.rmtree(made, ignore_errors=True)
+    run("chk_made", made, "--frames", "1200", "--taps", "420:375,252;530:70,130;610:372,262;960:452,302", "--open", "900", "--back", "1150")
+    check("a new cafe is made and saved", (made / "playerCafe.caf").exists())
+    jobs = {   # name: options; every run starts in the cafe at about frame 600
+        "tap": ["--taps", "420:375,252;700:37,102", "--shots", "900"],
+        "key": ["--keys", "700:2", "--shots", "900"],
+        "rebound": ["--keys", "620:F1;622:Up;624:Enter;626:Down;628:Enter;630:G;632:F1;660:2;700:G", "--shots", "900"],
+        "arrow": ["--keys", "700:Left+;740:Left-", "--shots", "690,790"],
+        "zoom": ["--keys", ";".join(f"{700 + i}:WheelDown" for i in range(20)) + ";" + ";".join(f"{740 + i}:WheelUp" for i in range(30))],
+        "free": ["--taps", "420:375,252;600:375,14;700:328,152", "--keys", "500:F1;505:Down;510:Down;515:Enter;520:F1", "--shots", "880"],
+        "paid": ["--taps", "420:375,252;600:375,14;700:328,152", "--shots", "880"],
+        "speed1": ["--count", "_ZN13GameStateCafe13tickCustomersEl"],
+        "speed4": ["--count", "_ZN13GameStateCafe13tickCustomersEl", "--keys", "700:Tab;701:Tab"],
+        "map": ["--taps", "420:375,252;600:37,170", "--shots", "890", "--window-size", "1440x960"],
+        "slot": ["--keys", "700:F1;705:Down;710:Down;715:Down;720:Down;725:Enter;730:F1"]}
+    for n in jobs:
+        for x in ("", "_2", "_3"): shutil.rmtree(out / (n + x), ignore_errors=True)
+        shutil.copytree(made, out / n)
+    def one(n):
+        o = jobs[n] if "--taps" in jobs[n] else ["--taps", "420:375,252", *jobs[n]]
+        return n, run("chk_" + n, out / n, "--frames", "901", *o)
+    with ThreadPoolExecutor(4) as pool: got = dict(pool.map(one, jobs))
+    log = {n: g[0] for n, g in got.items()}
+    pic = lambda n, f, x="": Image.open(GAME / "build" / "host" / f"chk_{n}_f{f:04d}{x}.png").convert("RGB")
+    same = lambda a, b, box: ImageChops.difference(a.crop(box), b.crop(box)).getbbox() is None
+    board = (75, 65, 405, 255)
+    check("key 2 opens the same orders board as its button", "key for Orders -> done" in log["key"] and same(pic("tap", 900), pic("key", 900), board))
+    check("a changed key works and the old one stops", log["rebound"].count("key for Orders") == 1 and "frame 700: key for Orders -> done" in log["rebound"]
+          and "key_orders G" in (out / "rebound" / "pc_options.txt").read_text() and same(pic("tap", 900), pic("rebound", 900), board), log["rebound"][-500:])
+    check("an arrow key moves the cafe", not same(pic("arrow", 690), pic("arrow", 790), (100, 40, 400, 300)))
+    z = [float(v) for v in re.findall(r"zoom ([\d.]+) \(", log["zoom"])]
+    lim = re.findall(r"\(([\d.]+) to ([\d.]+)\)", log["zoom"])
+    check("the wheel zooms and stops at the game's limits", bool(z) and [min(z), z[-1]] == [float(v) for v in lim[0]], z)
+    toxin = (366, 6, 402, 24)
+    check("toxin shop: free only with the switch", "product 0: given" in log["free"] and "product 0: nothing sold" in log["paid"]
+          and not same(pic("free", 880), pic("paid", 880), toxin))
+    ticks = [int(re.search(r"tickCustomersEl: (\d+) calls", log[n])[1]) for n in ("speed1", "speed4")]
+    check("speed 4x runs four game frames for one", ticks[1] - ticks[0] in range(3 * 201 - 8, 3 * 201 + 9), ticks)
+    m = pic("map", 890, "_full"); w, h = m.size
+    dark = [x for x in range(w * 420 // 480, w * 440 // 480) if sum(m.getpixel((x, y)) == (0, 0, 0) for y in range(h)) > h // 4]
+    check("no black line between the strips of the map", not dark, dark)
+    check("another save slot opens its own folder, after a save", "the cafe is saved before leaving" in log["slot"] and (out / "slot_2").is_dir()
+          and not (out / "slot_2" / "playerCafe.caf").exists() and log["slot"].count("saves:") == 2, log["slot"][-400:])
+
+
 def main():
     if not EXE.exists(): sys.exit(f"FAIL: {EXE} missing: build the Windows host first")
     out = Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
     save, plain = out / "save", out / "plain"
     for f in save.glob("pc_options.txt"): f.unlink()
     # Back opens the quit dialog, its button the options; arrows and Enter tick mute; F11 and Alt+Enter; M; a tap on the row
-    log, js = run("chk_pc", save, "--frames", "900", "--window-size", "960x640", "--back", "600,850", "--taps", "630:240,184;700:200,142",
+    log, js = run("chk_pc", save, "--frames", "900", "--window-size", "960x640", "--back", "600,850", "--taps", "630:240,184;700:200,90",
                   "--keys", "670:Down;675:Enter;690:M;730:F11;770:M;790:M;820:Alt+Enter")
     said = re.findall(r"PC options: (.*)", log)
-    fm = lambda f, m: f"full screen {f}, mute {m}"
+    fm = lambda f, m: f"full screen {f}, mute {m}, free toxin off, speed 1, slot 1"
     want = [fm("off", "on"), fm("off", "off"), fm("on", "off"), fm("off", "off"), fm("off", "on"), fm("off", "off"), fm("on", "off")]
     check("options button, keys and taps change the settings in order", said == want, said)
     w = [tuple(c[1:3]) for c in js["window_changes"]]
@@ -53,6 +103,7 @@ def main():
     check("the page scrolls", ImageChops.difference(a.crop((62, 66, 438, 232)), b.crop((62, 66, 438, 232))).getbbox() is not None)
     dark = a.crop((300, 100, 420, 200)).resize((1, 1), Image.BOX).getpixel((0, 0)); wall = a.crop((5, 100, 30, 200)).resize((1, 1), Image.BOX).getpixel((0, 0))
     check("the blackboard and the wall are drawn behind it", max(dark) < 90 and 90 < wall[0] < 220 and wall[0] > wall[2] + 15, (dark, wall))
+    cafe_checks(out)
     print("FAIL: " + ", ".join(bad) if bad else "MATCH: PC layer")
     sys.exit(bool(bad))
 

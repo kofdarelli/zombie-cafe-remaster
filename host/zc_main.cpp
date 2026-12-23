@@ -184,6 +184,8 @@ struct Java {
     std::map<int, int> music_player; std::map<int, std::string> music_name;
     // the web view over the Help screen's board: LaunchURL's page, and whether it shows (zc_page.h draws it)
     std::string page_url = "data/help_google.html"; bool page_shown = false; int page_loads = 1;
+    std::vector<int> buys;                               // BuyStuff(product): the toxin shop's price buttons, for the driver
+    std::vector<std::string> toasts;                     // ShowToast texts, for the driver to show
     void load_music(int id, std::string name) {
         // the Java: ".mp3" becomes ".ogg"; a ".wav" is read from assets/sounds/, anything else from assets/Music/
         if (auto k = name.find(".mp3"); k != std::string::npos) name.replace(k, 4, ".ogg");
@@ -410,6 +412,8 @@ struct Java {
         M[PKG + "fromNative_ShowWebView"] = [this](JavaVM&, std::vector<JArg>&) { page_shown = true; return JArg{}; };
         M[PKG + "fromNative_HideWebView"] = [this](JavaVM&, std::vector<JArg>&) { page_shown = false; page_loads++; return JArg{}; };
         M[PKG + "fromNative_LaunchURL2"] = [S](JavaVM&, std::vector<JArg>& a) { std::printf("web site not opened: %s\n", S(a[0]).c_str()); return JArg{}; };
+        M[PKG + "fromNative_BuyStuff"] = [this](JavaVM&, std::vector<JArg>& a) { buys.push_back(int(a[0].i)); return JArg{}; };
+        M[PKG + "fromNative_ShowToast"] = [this, S](JavaVM&, std::vector<JArg>& a) { toasts.push_back(S(a[0])); return JArg{}; };
         // dialogs: remembered; the driver answers the first button next frame
         M[PKG + "fromNative_initDialog"] = [this, S](JavaVM&, std::vector<JArg>& a) {
             std::vector<std::string> d = {std::to_string(a[0].i)};
@@ -461,7 +465,9 @@ static std::string exe_dir(const char* argv0) {
     return dir;
 }
 
-int zc_main(int argc, char** argv) {
+static const int RESTART = 77;                            // zc_run's answer when another save slot was picked
+
+static int zc_run(int argc, char** argv, bool restarted) {
     try {
         // no options: the installed app, playing from its own folder
         std::string self = exe_dir(argc > 0 ? argv[0] : nullptr);
@@ -479,6 +485,7 @@ int zc_main(int argc, char** argv) {
 #endif
         }
         Args a = parse(argc, argv);
+        if (restarted) { a.keys.clear(); a.back.clear(); }   // a test's keys count for the first start only
         bool player = a.play && !a.named;                 // a player's run: no test files in the game's folder
         std::string G = a.game, out = G + "/build/host";
         if (!player || !a.shots.empty()) { MKDIR((G + "/build").c_str()); MKDIR(out.c_str()); }
@@ -499,6 +506,7 @@ int zc_main(int argc, char** argv) {
         java.real_clock = a.real_clock;
         if (a.real_clock)       // libc's time() and gettimeofday() follow the computer's clock too
             m.clock_us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        PcOptions pc; std::string pc_file; std::vector<std::string> slot_dirs;
         {   // the app's saved files: a folder that outlives the run (tests: a new one each run unless --save-dir)
             namespace sfs = std::filesystem;
             bool fresh = a.save_dir.empty() && !a.play;           // a test run: its own empty folder, never the player's
@@ -506,18 +514,20 @@ int zc_main(int argc, char** argv) {
                            : a.play ? (a.user_dir.empty() ? user_folder() : a.user_dir) + "/save"
                            : out + "/" + a.name + "_save";
             std::error_code ec;
-            if (fresh) sfs::remove_all(sd, ec);
+            if (fresh && !restarted) for (const char* x : {"", "_2", "_3"}) sfs::remove_all(sd + x, ec);
             sfs::create_directories(sd, ec);
+            pc_file = sd + "/pc_options.txt";
+            slot_dirs = {sd, sd + "_2", sd + "_3"};      // the first slot is the folder used before there were slots
+#ifndef __ANDROID__
+            pc.load(pc_file);                            // none kept (every test run by default): the defaults
+            sd = slot_dirs[size_t(pc.slot - 1)];
+            sfs::create_directories(sd, ec);
+#endif
             fs.save_dir = sd;
             java.options_file = "options.txt";
             java.load_options();
             std::printf("saves: %s (%zu options kept)\n", sd.c_str(), java.iprefs.size() + java.sprefs.size());
         }
-        PcOptions pc; bool audio_muted = false;
-#ifndef __ANDROID__
-        pc.load(fs);                                     // none kept (every test run by default): windowed, not muted
-        audio_muted = pc.mute;
-#endif
         {   // the effect table (tools/sound_map.py writes it from the game's own Java)
             std::ifstream t(G + "/data/sounds.tsv");
             if (!t) { t.clear(); t.open(G + "/sounds.tsv"); }    // the phone: a data/ folder made over adb is not readable by the app
@@ -532,7 +542,7 @@ int zc_main(int argc, char** argv) {
         }
         rb::Audio audio;
         if (a.sound >= 0 && audio.init(a.sound == 1)) java.audio = &audio;
-        audio.mute(audio_muted);
+        audio.mute(pc.mute);
         std::printf("sound: %s, %zu effects in the table\n", !java.audio ? "off" : a.sound == 1 ? "audible" : "silent (null device)",
                     java.effect_files.size());
         Window win;
@@ -564,6 +574,11 @@ int zc_main(int argc, char** argv) {
         }
         std::map<std::string, std::pair<int, int>> counted;     // symbol -> calls, first frame
         int cur_frame = -1;
+        // the player's own cafe for the PC layer: which GameStateCafe ticks, and when it last ran its open part (after
+        // the camera, before staff and customers), which it leaves out while one of its dialogs is up
+        u32 my_cafe = 0; int cafe_ticked = -9, cafe_open = -9;
+        m.probe("_ZN13GameStateCafe4tickEl", [&](Machine& m) { my_cafe = m.arg(0); cafe_ticked = cur_frame; });
+        m.probe("_ZN13GameStateCafe16tickFiredZombiesEv", [&](Machine&) { cafe_open = cur_frame; });
         // the cafe's catch-up after time away (GameStateCafe::advanceTime(long long), ARM code): logged, so a close /
         // wait / reopen shows how far the game moved its timers
         int advances = 0; i64 advance_max = 0;
@@ -572,6 +587,8 @@ int zc_main(int argc, char** argv) {
             advances++; advance_max = std::max(advance_max, t);
             if (advances <= 5 || t > 100000) std::printf("frame %d: advanceTime %lld\n", cur_frame, (long long)t);
         });
+        u32 toxin_shop = 0;                              // the BuyToxinDialog that is up
+        m.probe("_ZN14BuyToxinDialog4tickEl", [&toxin_shop](Machine& m) { toxin_shop = m.arg(0); });
         for (auto& sym : a.count)
             m.probe(sym, [&counted, &cur_frame, sym](Machine&) { auto& c = counted[sym]; if (!c.first++) c.second = cur_frame; });
         int spawned = 0;
@@ -613,28 +630,82 @@ int zc_main(int argc, char** argv) {
         if (!quit.load(fs)) std::printf("quit dialog: the game's menu sheet or font is missing; Back only logs\n");
         bool quit_now = false;
         OptionsScreen options;
+        Toast toast;
         PageView page; int page_loaded = 0;
+        bool restart = false; int hud_wait = 0;
         auto page_up = [&] { return java.page_shown && quit.ready; };
 #ifndef __ANDROID__
         quit.options_button = true;
 #endif
+        const int first_slot = pc.slot;
+        auto show_options = [&](bool on) {
+            options.show(on); quit.open = false;
+            for (int i = 0; i < 3; i++) options.slot_used[i] = std::filesystem::exists(slot_dirs[size_t(i)] + "/playerCafe.caf");
+        };
         auto pc_changed = [&](int f) {                   // put the PC options into effect and keep them
             if (a.window && pc.fullscreen != win.is_fullscreen) pc.fullscreen = win.fullscreen(pc.fullscreen);
             audio.mute(pc.mute);
-            pc.save(fs);
-            std::printf("frame %d: PC options: full screen %s, mute %s\n", f, pc.fullscreen ? "on" : "off", pc.mute ? "on" : "off");
+            pc.save(pc_file);
+            std::printf("frame %d: PC options: full screen %s, mute %s, free toxin %s, speed %d, slot %d\n", f, pc.fullscreen ? "on" : "off",
+                        pc.mute ? "on" : "off", pc.free_toxin ? "on" : "off", pc.speed, pc.slot);
+        };
+        // leaving: the game saves its cafe only now and then (about every 45 s); on a PC closing, quitting or changing
+        // the slot keeps the last moments too, with the two calls the game's own pause() makes. save() itself does
+        // nothing until the first tutorial step is done.
+        auto save_cafe = [&](int f) {
+            if (!my_cafe || cafe_ticked < f - 1) return;     // not in the cafe: it saved when it was left
+            m.call("_ZN13GameStateCafe14prepareForSaveEv", {my_cafe});
+            m.call("_ZN13GameStateCafe4saveEv", {my_cafe});
+            std::printf("frame %d: the cafe is saved before leaving\n", f);
         };
         auto quit_answer = [&](int r, int f) {
             if (r < 0) return;
             quit.open = false;
-            if (r == 2) { options.open = true; std::printf("frame %d: quit dialog -> Options\n", f); return; }
+            if (r == 2) { show_options(true); std::printf("frame %d: quit dialog -> Options\n", f); return; }
             std::printf("frame %d: quit dialog -> %s\n", f, r == 0 ? "Yes (the game ends, as ZombieCafeAndroid kills its process)" : "No");
             if (r == 0) { quit_now = true; stop = "quit (Yes in the quit dialog)"; }
+        };
+        auto free_cafe = [&](int f) { return my_cafe && cafe_open >= f - 1 && !quit.open && !options.open; };
+        // zoom about the pointer, with the game's own limits and its own re-centring (GameStateCafe::tick, the iPhone's
+        // pinch, which the Android version never sends): scale at +0x1e0, scroll at +0x1dc (x high half, y low half)
+        auto zoom = [&](float by, int f) {
+            if (!free_cafe(f)) return;
+            u32 dev = m.call("_Z5SmDevv", {});
+            float lo = m.rf(m.r32(m.sym_at("_ZN9Constants22GameStateCafe_MIN_ZOOME")) + dev * 4),
+                  hi = m.rf(m.r32(m.sym_at("_ZN9Constants22GameStateCafe_MAX_ZOOME")) + dev * 4);
+            float old = m.rf(my_cafe + 0x1e0), now = std::clamp(old * by, lo, hi);
+            if (now == old) return;
+            float x = win.mouse_x, y = win.mouse_y;
+            if (x < 0 || !gl.to_game(x, y)) { x = a.w / 2.0f; y = a.h / 2.0f; }
+            u32 at = m.r32(my_cafe + 0x1dc); int ox = i32(at) >> 16, oy = int(short(at & 0xFFFF));
+            ox = int(x - (x - ox) * now / old); oy = int(y - (y - oy) * now / old);
+            m.wf(my_cafe + 0x1e0, now); m.w32(my_cafe + 0x1dc, u32(ox) << 16 | (u32(oy) & 0xFFFF));
+            std::printf("frame %d: zoom %.2f (%.2f to %.2f)\n", f, now, lo, hi);
+        };
+        auto do_act = [&](int act, int f) -> bool {      // false: not for this moment
+            int hud = ACTS[act].hud;
+            if (hud >= 0) {                              // the cafe's own buttons, through the game's own handler and its checks
+                if (!free_cafe(f) || f < hud_wait) return false;
+                hud_wait = f + 30;                       // one at a time: a screen change takes some frames
+                u32 r = m.call("_ZN13GameStateCafe16onHudButtonPressEPS_ib", {my_cafe, u32(hud), 0});
+                std::printf("frame %d: key for %s -> %s\n", f, ACTS[act].label, r & 0xFF ? "done" : "refused by the game");
+                return true;
+            }
+            switch (Act(act)) {
+            case Act::ZoomIn: zoom(1.12f, f); return true;
+            case Act::ZoomOut: zoom(1 / 1.12f, f); return true;
+            case Act::Back: win.back++; return true;
+            case Act::Speed: pc.next_speed(); pc_changed(f); toast.say("Game speed " + std::to_string(pc.speed) + "x"); return true;
+            case Act::FullScreen: pc.fullscreen = !pc.fullscreen; pc_changed(f); return true;
+            case Act::Mute: pc.mute = !pc.mute; pc_changed(f); toast.say(pc.mute ? "Sound off" : "Sound on"); return true;
+            case Act::Options: if (quit.ready) show_options(!options.open); return true;
+            default: return false;                       // moving: read from the held keys every frame
+            }
         };
         auto render_start = Clock::now();
         for (int f = 0; a.play || f < a.frames; f++) {
             auto t_begin = Clock::now();                 // this frame's work starts: input, render, swap
-            if (a.window && !win.pump()) break;
+            if (a.window && !win.pump()) { if (player || !a.save_dir.empty()) save_cafe(f); break; }
             refit(f);
             // the Java passes (x, y, 0) to mouseDown/mouseUp, and moves as mouseMove(float[] {x, y, 0, 0}, 1)
             // (while the quit dialog is open it takes the finger, as the Java AlertDialog does)
@@ -680,20 +751,39 @@ int zc_main(int argc, char** argv) {
             // the Java opens its quit dialog. That dialog cannot be cancelled on a phone, so Back does nothing while it
             // is open; on a PC Esc there answers No (default, not asked: what Esc means in a desktop dialog).
 #ifndef __ANDROID__
-            // PC keys: F11 or Alt+Enter full screen, M mute, F1 the options screen; the rest go to that screen while it is up
-            if (auto it = a.keys.find(f); it != a.keys.end()) win.keys.insert(win.keys.end(), it->second.begin(), it->second.end());
-            for (auto& k : win.keys) {
-                if (k == "F11" || k == "Alt+Enter") { pc.fullscreen = !pc.fullscreen; pc_changed(f); }
-                else if (k == "M") { pc.mute = !pc.mute; pc_changed(f); }
-                else if (k == "F1" && quit.ready) { options.open = !options.open; quit.open = false; }
-                else if (options.open) { if (options.key(k, pc)) pc_changed(f); }
-                else if (page_up() && !quit.open) page.key(k);
+            // PC keys, by the player's list (zc_options.h). An open page takes the keys it uses first.
+            if (auto it = a.keys.find(f); it != a.keys.end())
+                for (auto& k : it->second) {             // "Left+" holds a key down, "Left-" lets it go
+                    if (k.size() > 1 && k.back() == '+') win.held.insert(k.substr(0, k.size() - 1));
+                    else if (k.size() > 1 && k.back() == '-') win.held.erase(k.substr(0, k.size() - 1));
+                    else win.keys.push_back(k);
+                }
+            {
+                auto keys = std::move(win.keys); win.keys.clear();
+                for (auto& k : keys) {
+                    int act = k == "Alt+Enter" ? int(Act::FullScreen) : pc.action(k);
+                    if (options.open) {
+                        bool other = options.waiting < 0 && (act == int(Act::FullScreen) || act == int(Act::Mute) || act == int(Act::Options) || act == int(Act::Back));
+                        if (other) do_act(act, f); else if (options.key(k, pc)) pc_changed(f);
+                    }
+                    else if (page_up() && !quit.open && page.key(k)) {}
+                    else if (act >= 0) do_act(act, f);
+                }
+                // the arrows: the cafe's own gliding scroll (a flick's speed, +0x1d4 x and +0x1d8 y, which it slows and stops at the edges)
+                if (free_cafe(f)) {
+                    auto held = [&](Act k) { return win.held.count(pc.key[int(k)]) != 0; };
+                    float dx = float(held(Act::Left)) - float(held(Act::Right)), dy = float(held(Act::Up)) - float(held(Act::Down));
+                    if (dx) m.wf(my_cafe + 0x1d4, dx * 7);
+                    if (dy) m.wf(my_cafe + 0x1d8, dy * 7);
+                }
+                // the save slot changes when the page closes
+                if (!options.open && pc.slot != first_slot) { save_cafe(f); restart = true; stop = "another save slot"; }
             }
             win.keys.clear();
 #endif
             int presses = win.back + int(a.back.count(f)); win.back = 0;
             for (int k = 0; k < presses; k++) {
-                if (options.open) { options.open = false; continue; }
+                if (options.open) { options.back(); continue; }
                 if (quit.open) {
 #ifndef __ANDROID__
                     quit_answer(1, f);
@@ -705,6 +795,26 @@ int zc_main(int argc, char** argv) {
                 std::printf("frame %d: Back -> HandleBackButton %s\n", f, ask ? "true: quit dialog open" : "false (handled by the game)");
                 if (ask && quit.ready) quit.open = true;
             }
+            // the toxin shop: with the Free toxin option, a price button gives what it sells, as ZombieCafeAndroid.boughtToxin
+            // does after a real payment (products 0 to 4); without it, it says how to turn that on
+            for (int product : java.buys) {
+                static const u32 amount[5] = {50, 125, 350, 800, 2000};
+                bool give = pc.free_toxin && product >= 0 && product < 5;
+                if (give) m.call(J + "ZombieCafeAndroid_PurchaseAndroidToxin", {vm.env, activity, amount[product]});
+                // the game waits, dimmed, for the payment to end: its own "purchase failed" call only ends that wait
+                if (toxin_shop) m.call("_ZN14BuyToxinDialog15DlcPurchaseFailEPvj16ccDlcFailureCode", {toxin_shop, 0, 0});
+                std::printf("frame %d: toxin shop, product %d: %s\n", f, product, give ? "given" : "nothing sold");
+                toast.say(give ? std::to_string(amount[product]) + " toxin added" :
+#ifdef __ANDROID__
+                          "Toxin is not sold here"
+#else
+                          "Nothing is sold here. PC Options has free toxin."
+#endif
+                          );
+            }
+            java.buys.clear();
+            for (auto& t : java.toasts) { std::printf("frame %d: toast \"%s\"\n", f, t.c_str()); toast.say(t); }
+            java.toasts.clear();
             if (java.dialogs.size() > answered) {
                 auto& d = java.dialogs[answered++];
                 std::printf("frame %d: dialog \"%s\" -> answered\n", f, d.size() > 1 ? d[1].c_str() : "");
@@ -735,6 +845,11 @@ int zc_main(int argc, char** argv) {
             std::vector<double> is0 = m.import_seconds;
             auto tf = Clock::now();
             if (f == a.trace) m.trace = std::fopen((out + "/" + a.name + "_trace.txt").c_str(), "w");
+            for (int k = 1; k < pc.speed; k++) {         // the speed option: more of the game's own frames, only the last one shown
+                m.call(J + "CapcomRenderer_render", {vm.env, activity, 16});
+                if (!a.real_clock) m.clock_us += 16667;
+                gl.new_frame();
+            }
             m.call(J + "CapcomRenderer_render", {vm.env, activity, 16});
             if (page_up()) {
                 if (page_loaded != java.page_loads) {
@@ -745,7 +860,7 @@ int zc_main(int argc, char** argv) {
                 }
                 gl.overlay_begin(); page.draw(gl, quit.font); gl.overlay_end();
             }
-            if (quit.open || options.open) { gl.overlay_begin(); quit.draw(gl); options.draw(gl, quit, pc); gl.overlay_end(); }
+            if (quit.open || options.open || toast.left > 0) { gl.overlay_begin(); quit.draw(gl); options.draw(gl, quit, pc); toast.draw(gl, quit); gl.overlay_end(); }
             auto tr = Clock::now();
             if (m.trace && a.trace >= 0) { std::fclose(m.trace); m.trace = nullptr; }
             if (a.shots.count(f)) {
@@ -789,7 +904,8 @@ int zc_main(int argc, char** argv) {
                 auto due = render_start + std::chrono::microseconds(i64(f + 1) * 16667);
                 std::this_thread::sleep_until(due);
             }
-            if (quit_now) break;                         // Yes in the quit dialog
+            if (quit_now) { save_cafe(f); break; }       // Yes in the quit dialog
+            if (restart) break;
         }
         double total_s = std::chrono::duration<double>(Clock::now() - render_start).count();
 
@@ -858,11 +974,17 @@ int zc_main(int argc, char** argv) {
             std::printf("peek %s @%08x: u8 %u  i16 %d  i32 %d  f32 %g\n", sname.c_str(), ad, m.r8(ad), (int)(short)m.r16(ad), (int)m.r32(ad), m.rf(ad));
         }
         win.close();
-        return 0;
+        return restart ? RESTART : 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "STOPPED: %s\n", e.what());
         return 1;
     }
+}
+
+int zc_main(int argc, char** argv) {
+    int r = zc_run(argc, argv, false);
+    while (r == RESTART) r = zc_run(argc, argv, true);
+    return r;
 }
 
 #if defined(_WIN32) && defined(ZC_APP)

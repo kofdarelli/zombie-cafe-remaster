@@ -172,3 +172,20 @@ When something was unclear, the option closest to the original was taken.
 - 2026-12-23, Mac app rebuilt with PC options, Help pages and keys (owner: "Yes, push it"): branch zc-mac d7c27ce, built on
   GitHub's Mac (arm64), starts and stops cleanly without the game files, packaged here by tools/package_mac.py. Not seen on
   a Mac: the new pages, full screen, mute and the keys (F11 and F1 may need Fn, and F11 is also macOS's Show Desktop key).
+- 2026-12-23, PC layer, second part (defaults, not asked). Keys, all changeable on a Controls page (a key or a mouse
+  button, one action each): 1 shop, 2 orders, 3 map, 4 cookbook, 5 zombies, 6 fridge, 7 storage; arrows move the cafe; wheel
+  zooms at the pointer; right click Back; Tab speed; F11 full screen; M mute; F1 PC options. Esc is always Back. The cafe
+  keys call the game's own button handler with its own checks. Zoom is the iPhone version's, with the game's limits
+  (0.40 to 1.40; the Android version never sent a second finger).
+- 2026-12-23, speed 1x, 2x, 4x: more of the game's own frames per shown frame. Cooking follows the clock, so it stays real time.
+- 2026-12-23, save slots 1 to 3: slot 1 is the old save folder, then save_2 and save_3. Changing it saves and restarts the
+  game in the same window. Closing the window, Yes in the quit dialog and a slot change now save the cafe first (the
+  game's own prepareForSave and save); before, up to about 45 s of play could be lost.
+- 2026-12-23, toxin shop: "Free toxin" in PC Options, off by default, gives what the button sells; off, a line says nothing
+  is sold here. Without this a price button left the game dark, waiting for a payment for ever.
+- 2026-12-23, fixed: black lines one pixel wide on the map (clip areas rounded so that neighbours did not touch); a window
+  a few pixels too small on scaled screens.
+- 2026-12-23, checked: tools/check_pc_layer.py MATCH (now makes its own cafe and tries every new switch); 1500 frames equal to
+  the build before with the options off; Android emulator 900 frames equal to the PC; real key, wheel, right-click and close
+  messages work. Windows and Android packages rebuilt. The Mac app is still the build before this (needs a push).
+- Kept as the original: Back with the orders board open goes to the main menu, not back to the cafe.

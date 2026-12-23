@@ -9,37 +9,37 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | Group | Feature | From | Evidence | Status | How it is checked |
 |---|---|---|---|---|---|
 | screen | GameStateBackupSelection | symbols | - | todo | screenshot through real taps |
-| screen | GameStateBusy | symbols | - | todo | screenshot through real taps |
-| screen | GameStateCafe | symbols | B | runs (spike) | screenshot through real taps |
+| screen | GameStateBusy | symbols | B | runs (host): the wait of the toxin shop, ended by the game's own call, 2026-12-23 | screenshot through real taps |
+| screen | GameStateCafe | symbols | B | runs (host): play, hud buttons, keys, zoom, placing a stove, a customer's panel, 2026-12-23 | screenshot through real taps |
 | screen | GameStateChooseChef | symbols | B | runs (spike) | screenshot through real taps |
 | screen | GameStateFriendCafe | symbols | - | todo | screenshot through real taps |
 | screen | GameStateFriends | symbols | B | runs (host): opens, says no connection | screenshot through real taps |
 | screen | GameStateHelp | symbols | B | runs (host): Help and About pages shown, 2026-12-23 | screenshot through real taps |
 | screen | GameStateLoading | symbols | B | runs (spike) | screenshot through real taps |
 | screen | GameStateMainMenu | symbols | B | runs (spike) | screenshot through real taps |
-| screen | GameStateMap | symbols | - | todo | screenshot through real taps |
+| screen | GameStateMap | symbols | B | runs (host): opens; enemy cafe refuses with no zombies; raid itself not reached, 2026-12-23 | screenshot through real taps |
 | screen | GameStateMarketingIntro | symbols | - | todo | screenshot through real taps |
 | screen | GameStateMeetLocker | symbols | - | todo | screenshot through real taps |
-| screen | GameStateOptions | symbols | B | runs (host): opens; sliders and buttons not tried yet | screenshot through real taps |
+| screen | GameStateOptions | symbols | B | runs (host): notification list and delete-data question open; sliders not tried yet, 2026-12-23 | screenshot through real taps |
 | screen | GameStateRaid | symbols | - | todo | screenshot through real taps |
 | screen | GameStateZukan | symbols | - | todo | screenshot through real taps |
-| dialog | BuyToxinDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | BuyToxinDialog | symbols | B | runs (host): price button with and without Free toxin, 2026-12-23 | open it in play, screenshot |
 | dialog | CCDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | ConfirmDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | ConfirmDialog | symbols | B | runs (host): back to main menu, delete cafe, 2026-12-23 | open it in play, screenshot |
 | dialog | EnemyCafeDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | FacebookNagDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | FeaturedItemDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | FrequentFryerDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | FridgeDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | FridgeDialog | symbols | B | runs (host): opens, empty fridge, 2026-12-23 | open it in play, screenshot |
 | dialog | FriendMenuDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | InviteDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | LevelUpDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | MagicFridgeDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | NoticeDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | NoticeDialog | symbols | B | runs (host): "select a staff member first", "no zombies to attack with", 2026-12-23 | open it in play, screenshot |
 | dialog | ObjectiveCompleteDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | ObjectiveDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | OfferTakeOverDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | PendingOrderDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | PendingOrderDialog | symbols | B | runs (host): opens, empty lists, 2026-12-23 | open it in play, screenshot |
 | dialog | RecipeUnlockedDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | ReferralCodeDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | UnlockDialog | symbols | - | todo | open it in play, screenshot |
@@ -210,7 +210,7 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | online | Friends' cafes and gifts (server) | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
 | online | Raids and map | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
 | online | Facebook | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
-| online | Purchases (toxin, cash) | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
+| online | Purchases (toxin, cash) | symbols / Java bridge | B | toxin: Free toxin switch, 2026-12-23; cash not looked at | playbook 08 decision, then its replacement works |
 | online | Ads and cross-promotion | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
 | online | Analytics (Fiksu, CRAM) | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
 | online | Notifications and widget | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
