@@ -1,0 +1,5 @@
+{
+ "rules": [
+  {"match": "thunder.*", "set": {"kind": "text"}, "why": "the game's lettering; sorted letter by letter, a line would mix recipes"}
+ ]
+}

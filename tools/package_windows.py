@@ -53,6 +53,8 @@ def main():
         shutil.copytree(U / sub, out / "original" / "unpacked" / sub, copy_function=shutil.copyfile)
     (out / "data").mkdir()
     shutil.copy2(GAME / "data" / "sounds.tsv", out / "data" / "sounds.tsv")
+    if (GAME / "data" / "hd").is_dir(): shutil.copytree(GAME / "data" / "hd", out / "data" / "hd")
+    else: print("NOTE: no data/hd, so this package has the original art only (tools/hd_sources.py)")
     # the window and taskbar icon, from the game's own launcher icon
     Image.open(U / "res" / "drawable" / "game_icon.png").convert("RGBA").save(
         out / "icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (72, 72)])
@@ -60,7 +62,8 @@ def main():
         "Zombie Cafe (remaster, for the owner's own use)\r\n\r\n"
         "Start ZombieCafe.exe. Esc or the mouse's back button is the phone's Back key.\r\n"
         "In the cafe: 1 shop, 2 orders, 3 map, 4 cookbook, 5 zombies, 6 fridge, 7 storage; arrows move, the wheel zooms, right click is Back.\r\n"
-        "F1 PC options (all keys can be changed there), Tab speed, F11 or Alt+Enter full screen, M mute.\r\n"
+        "They also work in raids; over the shop, the cookbook, the map and lists the wheel turns or scrolls.\r\n"
+        "F1 PC options (all keys can be changed there), F2 HD or original art, Tab speed, F11 or Alt+Enter full screen, M mute.\r\n"
         "Saves: %APPDATA%\\Zombie Cafe Remaster\\save   Log: %APPDATA%\\Zombie Cafe Remaster\\log.txt\r\n", encoding="utf-8")
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
     print(f"OK: {out} ({size / 1e6:.1f} MB); runtime DLLs: {', '.join(copied) or 'none needed'}; needs: {', '.join(sorted(needed))}")

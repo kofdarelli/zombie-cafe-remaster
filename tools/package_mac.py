@@ -55,6 +55,7 @@ def main():
         shutil.copytree(U / sub, res / "original" / "unpacked" / sub, copy_function=shutil.copyfile)
     (res / "data").mkdir(parents=True)
     shutil.copyfile(GAME / "data" / "sounds.tsv", res / "data" / "sounds.tsv")
+    if (GAME / "data" / "hd").is_dir(): shutil.copytree(GAME / "data" / "hd", res / "data" / "hd")
     Image.open(U / "res" / "drawable" / "game_icon.png").convert("RGBA").resize((512, 512), Image.LANCZOS).save(
         res / "icon.icns")
     (c / "Info.plist").write_text(PLIST, encoding="utf-8")

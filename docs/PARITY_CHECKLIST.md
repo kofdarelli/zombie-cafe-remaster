@@ -12,54 +12,54 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | screen | GameStateBusy | symbols | B | runs (host): the wait of the toxin shop, ended by the game's own call, 2026-12-23 | screenshot through real taps |
 | screen | GameStateCafe | symbols | B | runs (host): play, hud buttons, keys, zoom, placing a stove, a customer's panel, 2026-12-23 | screenshot through real taps |
 | screen | GameStateChooseChef | symbols | B | runs (spike) | screenshot through real taps |
-| screen | GameStateFriendCafe | symbols | - | todo | screenshot through real taps |
+| screen | GameStateFriendCafe | symbols | C | not reachable: needs the old server, 2026-12-23 | screenshot through real taps |
 | screen | GameStateFriends | symbols | B | runs (host): opens, says no connection | screenshot through real taps |
 | screen | GameStateHelp | symbols | B | runs (host): Help and About pages shown, 2026-12-23 | screenshot through real taps |
 | screen | GameStateLoading | symbols | B | runs (spike) | screenshot through real taps |
 | screen | GameStateMainMenu | symbols | B | runs (spike) | screenshot through real taps |
-| screen | GameStateMap | symbols | B | runs (host): opens; enemy cafe refuses with no zombies; raid itself not reached, 2026-12-23 | screenshot through real taps |
+| screen | GameStateMap | symbols | B | runs (host): opens, scrolls, raids start from it; Random Cafe (old server) does not open, 2026-12-23 | screenshot through real taps |
 | screen | GameStateMarketingIntro | symbols | - | todo | screenshot through real taps |
-| screen | GameStateMeetLocker | symbols | - | todo | screenshot through real taps |
-| screen | GameStateOptions | symbols | B | runs (host): notification list and delete-data question open; sliders not tried yet, 2026-12-23 | screenshot through real taps |
-| screen | GameStateRaid | symbols | - | todo | screenshot through real taps |
-| screen | GameStateZukan | symbols | - | todo | screenshot through real taps |
+| screen | GameStateMeetLocker | symbols | B | runs (host): opens empty, 2026-12-23 | screenshot through real taps |
+| screen | GameStateOptions | symbols | B | runs (host): volume sliders, notification list, delete-data question, 2026-12-23 | screenshot through real taps |
+| screen | GameStateRaid | symbols | B | runs (host): loads, attack, energize, retreat, zoom, defeat result; a win not seen, 2026-12-23 | screenshot through real taps |
+| screen | GameStateZukan | symbols | B | runs (host): Featured, All, a card, 2026-12-23 | screenshot through real taps |
 | dialog | BuyToxinDialog | symbols | B | runs (host): price button with and without Free toxin, 2026-12-23 | open it in play, screenshot |
 | dialog | CCDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | ConfirmDialog | symbols | B | runs (host): back to main menu, delete cafe, 2026-12-23 | open it in play, screenshot |
-| dialog | EnemyCafeDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | EnemyCafeDialog | symbols | B | runs (host), 2026-12-23 | open it in play, screenshot |
 | dialog | FacebookNagDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | FeaturedItemDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | FrequentFryerDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | FridgeDialog | symbols | B | runs (host): opens, empty fridge, 2026-12-23 | open it in play, screenshot |
 | dialog | FriendMenuDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | InviteDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | LevelUpDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | MagicFridgeDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | InviteDialog | symbols | B | runs (host): Facebook button says it is not part of this version, 2026-12-23 | open it in play, screenshot |
+| dialog | LevelUpDialog | symbols | B | runs (host): level 2 by buying a stove; Share says it is not part of this version, 2026-12-23 | open it in play, screenshot |
+| dialog | MagicFridgeDialog | symbols | B | runs (host), opened by a test call, 2026-12-23 | open it in play, screenshot |
 | dialog | NoticeDialog | symbols | B | runs (host): "select a staff member first", "no zombies to attack with", 2026-12-23 | open it in play, screenshot |
 | dialog | ObjectiveCompleteDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | ObjectiveDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | ObjectiveDialog | symbols | B | runs (host), 2026-12-23 | open it in play, screenshot |
 | dialog | OfferTakeOverDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | PendingOrderDialog | symbols | B | runs (host): opens, empty lists, 2026-12-23 | open it in play, screenshot |
-| dialog | RecipeUnlockedDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | RecipeUnlockedDialog | symbols | B | runs (host), opened by a test call, 2026-12-23 | open it in play, screenshot |
 | dialog | ReferralCodeDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | UnlockDialog | symbols | - | todo | open it in play, screenshot |
-| task | AttackTask | symbols | - | todo | trace the task in a busy cafe |
-| task | CleanupTask | symbols | - | todo | trace the task in a busy cafe |
-| task | CookTask | symbols | - | todo | trace the task in a busy cafe |
+| task | AttackTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
+| task | CleanupTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
+| task | CookTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | DaydreamTask | symbols | - | todo | trace the task in a busy cafe |
-| task | DishToCounterTask | symbols | - | todo | trace the task in a busy cafe |
-| task | EatTask | symbols | - | todo | trace the task in a busy cafe |
+| task | DishToCounterTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
+| task | EatTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | FeastTask | symbols | - | todo | trace the task in a busy cafe |
-| task | FindSeatTask | symbols | - | todo | trace the task in a busy cafe |
-| task | FollowTask | symbols | - | todo | trace the task in a busy cafe |
+| task | FindSeatTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
+| task | FollowTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | GuardTask | symbols | - | todo | trace the task in a busy cafe |
-| task | InfectTask | symbols | - | todo | trace the task in a busy cafe |
-| task | MoveTask | symbols | - | todo | trace the task in a busy cafe |
-| task | ReanimateTask | symbols | - | todo | trace the task in a busy cafe |
+| task | InfectTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
+| task | MoveTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
+| task | ReanimateTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
 | task | RestTask | symbols | - | todo | trace the task in a busy cafe |
-| task | ServeTask | symbols | - | todo | trace the task in a busy cafe |
+| task | ServeTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | StealFoodTask | symbols | - | todo | trace the task in a busy cafe |
-| task | WaitTask | symbols | - | todo | trace the task in a busy cafe |
+| task | WaitTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | sound | blender (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
 | sound | blendershort (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
 | sound | bookclose (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
@@ -176,28 +176,28 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | animation | walk4SW | assets/data/animation | - | todo | seen in play |
 | animation | walkNW | assets/data/animation | - | todo | seen in play |
 | animation | walkSW | assets/data/animation | - | todo | seen in play |
-| picture sheet | Default-72A.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | Default.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | Default@2x.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | Facebook.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | Twitter.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | Youtube.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | cafeUiImages.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | dialogImages.png | assets/images | B | todo | drawn; HD swap later |
-| picture sheet | fridge.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | ingameUiImages.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | ipad_CookBookUiImages.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | ipad_ZukanUiImages.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | iphone4_loadingEmpty.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | iphone4_loadingFill.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | loading.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | menuImages.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | menuTitleImages.png | assets/images | B | todo | drawn; HD swap later |
-| picture sheet | money.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | toxin.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | zcImages.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | zombieChef2.png | assets/images | - | todo | drawn; HD swap later |
-| picture sheet | zombieChef3.png | assets/images | - | todo | drawn; HD swap later |
+| picture sheet | Default-72A.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | Default.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | Default@2x.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | Facebook.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | Twitter.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | Youtube.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | cafeUiImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | dialogImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | fridge.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | ingameUiImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | ipad_CookBookUiImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | ipad_ZukanUiImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | iphone4_loadingEmpty.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | iphone4_loadingFill.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | loading.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | menuImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | menuTitleImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | money.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | toxin.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
+| picture sheet | zcImages.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | zombieChef2.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
+| picture sheet | zombieChef3.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
 | data table | Recipes (foodData): 216 entries | header count | C | todo | every entry reachable in play (route B: original code) |
 | data table | Furniture and decor (furnitureData): 484 entries | header count | C | todo | every entry reachable in play (route B: original code) |
 | data table | Characters (characterData): 216 entries | header count | C | todo | every entry reachable in play (route B: original code) |
@@ -207,11 +207,11 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | data table | Enemy layouts (enemyLayouts): 190 entries | header count | C | todo | every entry reachable in play (route B: original code) |
 | data table | Character part sets (characterArt + characterArt2): 54 entries | header count | C | todo | every entry reachable in play (route B: original code) |
 | data table | Strings (strings_google): 661 entries | header count | C | todo | every entry reachable in play (route B: original code) |
-| online | Friends' cafes and gifts (server) | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
-| online | Raids and map | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
-| online | Facebook | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
+| online | Friends' cafes and gifts (server) | symbols / Java bridge | B | dropped: the friends screen says there is no connection, 2026-12-23 | playbook 08 decision, then its replacement works |
+| online | Raids and map | symbols / Java bridge | B | raids on the game's own cafes work without a network; Random Cafe dropped, 2026-12-23 | playbook 08 decision, then its replacement works |
+| online | Facebook | symbols / Java bridge | B | dropped; its buttons say so, 2026-12-23 | playbook 08 decision, then its replacement works |
 | online | Purchases (toxin, cash) | symbols / Java bridge | B | toxin: Free toxin switch, 2026-12-23; cash not looked at | playbook 08 decision, then its replacement works |
-| online | Ads and cross-promotion | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
-| online | Analytics (Fiksu, CRAM) | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
-| online | Notifications and widget | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
-| online | Web views and links | symbols / Java bridge | - | todo | playbook 08 decision, then its replacement works |
+| online | Ads and cross-promotion | symbols / Java bridge | C | dropped: no calls leave the program, 2026-12-23 | playbook 08 decision, then its replacement works |
+| online | Analytics (Fiksu, CRAM) | symbols / Java bridge | C | dropped: no calls leave the program, 2026-12-23 | playbook 08 decision, then its replacement works |
+| online | Notifications and widget | symbols / Java bridge | C | dropped on the PC and Mac, 2026-12-23 | playbook 08 decision, then its replacement works |
+| online | Web views and links | symbols / Java bridge | B | Help and About shown from the game's own files; web sites say they are gone, 2026-12-23 | playbook 08 decision, then its replacement works |

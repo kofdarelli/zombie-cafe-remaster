@@ -14,7 +14,7 @@
 
 #include "zc_quit.h"
 
-enum class Act { Shop, Orders, Map, Cookbook, Zombies, Fridge, Storage, Left, Right, Up, Down, ZoomIn, ZoomOut, Back, Speed, FullScreen, Mute, Options, Count };
+enum class Act { Shop, Orders, Map, Cookbook, Zombies, Fridge, Storage, Left, Right, Up, Down, ZoomIn, ZoomOut, Back, Speed, FullScreen, Mute, Options, HdArt, Count };
 
 struct ActInfo { const char *id, *label, *key; int hud; };   // hud: the game's own number of that button (GameStateCafe::onHudButtonPress), or -1
 static const ActInfo ACTS[int(Act::Count)] = {
@@ -22,10 +22,11 @@ static const ActInfo ACTS[int(Act::Count)] = {
     {"zombies", "Zombies", "5", 7}, {"fridge", "Fridge", "6", 2}, {"storage", "Storage", "7", 9},
     {"left", "Move left", "Left", -1}, {"right", "Move right", "Right", -1}, {"up", "Move up", "Up", -1}, {"down", "Move down", "Down", -1},
     {"zoom_in", "Zoom in", "WheelUp", -1}, {"zoom_out", "Zoom out", "WheelDown", -1}, {"back", "Back", "MouseRight", -1},
-    {"speed", "Game speed", "Tab", -1}, {"full_screen", "Full screen", "F11", -1}, {"mute", "Mute", "M", -1}, {"options", "PC Options", "F1", -1}};
+    {"speed", "Game speed", "Tab", -1}, {"full_screen", "Full screen", "F11", -1}, {"mute", "Mute", "M", -1}, {"options", "PC Options", "F1", -1},
+    {"hd_art", "HD art", "F2", -1}};
 
 struct PcOptions {
-    bool fullscreen = false, mute = false, free_toxin = false;
+    bool fullscreen = false, mute = false, hd = true, free_toxin = false;
     int speed = 1, slot = 1;
     std::string key[int(Act::Count)];
     PcOptions() { reset_keys(); }
@@ -46,7 +47,7 @@ struct PcOptions {
             std::istringstream l(line); std::string k, v;
             if (!(l >> k >> v)) continue;
             int n = std::atoi(v.c_str());
-            if (k == "fullscreen") fullscreen = n != 0; else if (k == "mute") mute = n != 0;
+            if (k == "fullscreen") fullscreen = n != 0; else if (k == "mute") mute = n != 0; else if (k == "hd") hd = n != 0;
             else if (k == "free_toxin") free_toxin = n != 0; else if (k == "speed") speed = n == 2 || n == 4 ? n : 1;
             else if (k == "slot") slot = std::clamp(n, 1, 3);
             else for (int i = 0; i < int(Act::Count); i++) if (k == std::string("key_") + ACTS[i].id) key[i] = v;
@@ -54,7 +55,7 @@ struct PcOptions {
     }
     void save(const std::string& file) const {
         std::ofstream o(file);
-        o << "fullscreen " << fullscreen << "\nmute " << mute << "\nfree_toxin " << free_toxin << "\nspeed " << speed << "\nslot " << slot << "\n";
+        o << "fullscreen " << fullscreen << "\nmute " << mute << "\nhd " << hd << "\nfree_toxin " << free_toxin << "\nspeed " << speed << "\nslot " << slot << "\n";
         for (int i = 0; i < int(Act::Count); i++) o << "key_" << ACTS[i].id << " " << key[i] << "\n";
     }
 };
@@ -65,8 +66,8 @@ struct OptionsScreen {
     int row = 0, pressed = -1;                 // the row the keys act on; the part under the finger
     int waiting = -1;                          // controls: the action that takes the next key
     bool slot_used[3] = {};                    // which save slots hold a cafe
-    enum Part { FullScreen, Mute, FreeToxin, Speed, Slot, Controls, Close = 50, Reset, Done, None = -1 };
-    static constexpr int ROWS = 6, NACT = int(Act::Count), HALF = (NACT + 1) / 2;
+    enum Part { FullScreen, Mute, Hd, FreeToxin, Speed, Slot, Controls, Close = 50, Reset, Done, None = -1 };
+    static constexpr int ROWS = 7, NACT = int(Act::Count), HALF = (NACT + 1) / 2;
 
     // places in the menu sheet
     static constexpr float TICKED[4] = {618, 1466, 45, 41}, UNTICKED[4] = {664, 1466, 45, 41}, CROSS[4] = {1576, 628, 45, 42};
@@ -74,8 +75,8 @@ struct OptionsScreen {
     static constexpr float PX = 40, PY = 30, PW = 400, PH = 260;
 
     struct Box { float x, y, w, h; bool has(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
-    static Box row_box(int r) { return {PX + 45, PY + 48 + r * 28, PW - 90, 26}; }
-    static Box act_box(int a) { return {a < HALF ? PX + 22 : PX + PW / 2 + 4, PY + 44 + (a % HALF) * 19, PW / 2 - 26, 18}; }
+    static Box row_box(int r) { return {PX + 45, PY + 42 + r * 25, PW - 90, 24}; }
+    static Box act_box(int a) { return {a < HALF ? PX + 22 : PX + PW / 2 + 4, PY + 42 + (a % HALF) * 17.5f, PW / 2 - 26, 17}; }
     static Box close_box() { return {PX + PW - 42, PY + 14, 24, 22.5f}; }
     static Box foot_box(int p) { return {p == Reset ? 240.f - 108 : 240.f + 8, PY + PH - 38, 100, 100 * 35.f / 180}; }
 
@@ -99,6 +100,7 @@ struct OptionsScreen {
         switch (part) {
         case FullScreen: o.fullscreen = !o.fullscreen; return true;
         case Mute: o.mute = !o.mute; return true;
+        case Hd: o.hd = !o.hd; return true;
         case FreeToxin: o.free_toxin = !o.free_toxin; return true;
         case Speed: o.next_speed(); return true;
         case Slot: o.slot = o.slot % 3 + 1; return true;
@@ -139,15 +141,15 @@ struct OptionsScreen {
         auto right = [&](const std::string& t, float x, float y, float h, const float* c) { art.font.draw(gl, t, x - art.font.width(t, h / lh), y, h / lh, c); };
         img(close_box(), CROSS, pressed == Close);
         if (page == 0) {
-            const char* labels[ROWS] = {"Full screen", "Mute all sound", "Free toxin", "Game speed", "Save slot", "Controls"};
+            const char* labels[ROWS] = {"Full screen", "Mute all sound", "HD art", "Free toxin", "Game speed", "Save slot", "Controls"};
             for (int r = 0; r < ROWS; r++) {
                 Box b = row_box(r); const float* c = r == row ? picked : white;
-                art.font.draw(gl, labels[r], b.x + 4, b.y + 6, 14 / lh, c);
-                bool tick = r == FullScreen ? o.fullscreen : r == Mute ? o.mute : o.free_toxin;
-                if (r <= FreeToxin) img({b.x + b.w - 30, b.y + 2, 24, 22}, tick ? TICKED : UNTICKED, pressed == r);
-                else right(r == Speed ? std::to_string(o.speed) + "x" : r == Slot ? std::to_string(o.slot) + (slot_used[o.slot - 1] ? "" : " (new game)") : "Change", b.x + b.w - 8, b.y + 6, 14, c);
+                art.font.draw(gl, labels[r], b.x + 4, b.y + 5, 14 / lh, c);
+                bool tick = r == FullScreen ? o.fullscreen : r == Mute ? o.mute : r == Hd ? o.hd : o.free_toxin;
+                if (r <= FreeToxin) img({b.x + b.w - 30, b.y + 1, 24, 22}, tick ? TICKED : UNTICKED, pressed == r);
+                else right(r == Speed ? std::to_string(o.speed) + "x" : r == Slot ? std::to_string(o.slot) + (slot_used[o.slot - 1] ? "" : " (new game)") : "Change", b.x + b.w - 8, b.y + 5, 14, c);
             }
-            const char* say = row == FreeToxin ? "The toxin shop gives toxin without paying" : row == Slot ? "The other cafe opens when you close this page"
+            const char* say = row == Hd ? "Sharper pictures, or the original ones" : row == FreeToxin ? "The toxin shop gives toxin without paying" : row == Slot ? "The other cafe opens when you close this page"
                             : row == Speed ? "Real time timers keep the clock's speed" : "Arrows and Enter, or the mouse";
             art.font.draw_centred(gl, say, 240, PY + PH - 32, 10.5f / lh, shade);
             return;
@@ -155,8 +157,8 @@ struct OptionsScreen {
         for (int a = 0; a < NACT; a++) {
             Box b = act_box(a); const float* c = a == waiting || (a == row && waiting < 0) ? picked : white;
             if (a == row) gl.overlay_quad(0, 1, 1, 0, 0, 1, 1, b.x, b.y, b.w, b.h, lit);
-            art.font.draw(gl, ACTS[a].label, b.x + 4, b.y + 3.5f, 11 / lh, c);
-            right(a == waiting ? "Press a key" : shown(o.key[a]), b.x + b.w - 4, b.y + 3.5f, 11, c);
+            art.font.draw(gl, ACTS[a].label, b.x + 4, b.y + 3, 11 / lh, c);
+            right(a == waiting ? "Press a key" : shown(o.key[a]), b.x + b.w - 4, b.y + 3, 11, c);
         }
         img(foot_box(Reset), QuitDialog::RED, pressed == Reset); img(foot_box(Done), QuitDialog::GREEN, pressed == Done);
         for (int p : {int(Reset), int(Done)}) {

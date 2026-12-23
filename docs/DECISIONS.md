@@ -192,3 +192,23 @@ When something was unclear, the option closest to the original was taken.
 - 2026-12-23, Mac app rebuilt with the PC layer's second part (owner: "Yes, push it"): framework main 5eb55ad, branch zc-mac
   4723c51, built on GitHub's Mac (arm64), starts and stops cleanly without the game files, packaged here by
   tools/package_mac.py. Not seen on a Mac: opening it, the new keys and mouse buttons, zoom, speed, save slots, sound.
+- 2026-12-23, raids and lists (defaults, not asked): wheel zoom and arrows also work in raids (the raid's own zoom limits); the
+  wheel or arrows scroll the shop strip, cookbook, map and the options' lists by the same drag a finger makes.
+- 2026-12-23, HD art (defaults, not asked): every picture the game loads (28: 8 sheets of 4-bit pictures, 13 PNG, 7 of lettering)
+  has an HD version, made on this PC with Real-ESRGAN through the framework's hd tools; nothing was sent anywhere. 2x for the
+  sheets (4096 wide), 4x for small pictures and lettering. On by default on the PC, F2 or PC Options changes it at once; only
+  pictures change, never the game (same frames). Not on Android: the memory and package size are not worth it at phone size.
+  To make it: tools/hd_sources.py, `python -m hd run --game zombie-cafe`, runtime/host/hd_pack.py build/hd/sources.json
+  assets_hd data/hd. hd_overrides/ holds the rules and LOG.md the review.
+- 2026-12-23, dead online buttons (defaults, not asked): Share, Invite Friends and other Facebook buttons, and links to web sites, now say
+  they are not part of this version; before, they did nothing without a word. Random Cafe on the map (a cafe from the old
+  server) stays a black tile that does not open. Ads, analytics and the widget do nothing, as nothing is lost.
+- 2026-12-23, typing the cafe's name: the original's setVanityString is empty and nothing calls its keyboard, so players
+  never had it; nothing to restore.
+- Kept as the original: in the empty meat locker "Add 5 hooks" lies partly over BACK.
+- 2026-12-23, checked: pc-layer MATCH three times running (now also a raid, the wheel in lists, HD art); 1500 frames equal to the build before,
+  with HD on and off; Android emulator 900 frames equal to the PC; the Windows package starts, plays and closes like a player's.
+  HD costs about 0.5 GB more memory and 2 to 4 s of loading in all. Windows and Android packages rebuilt. NOT done: the Mac app
+  is the build before this (needs a push, and then its HD files); nothing on the phone; a raid won; sound by ear.
+- 2026-12-23, art checks: hd check passes 26 of 28; the two smallest letterings are flagged and kept (hd_overrides/LOG.md).
+- 2026-12-23, test windows are tool windows now: PowerToys FancyZones on this PC moved and resized them, which failed checks.
