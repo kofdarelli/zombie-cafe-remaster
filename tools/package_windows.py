@@ -59,6 +59,7 @@ def main():
     (out / "README.txt").write_text(
         "Zombie Cafe (remaster, for the owner's own use)\r\n\r\n"
         "Start ZombieCafe.exe. Esc or the mouse's back button is the phone's Back key.\r\n"
+        "F1 PC options, F11 or Alt+Enter full screen, M mute; the wheel scrolls the Help pages.\r\n"
         "Saves: %APPDATA%\\Zombie Cafe Remaster\\save   Log: %APPDATA%\\Zombie Cafe Remaster\\log.txt\r\n", encoding="utf-8")
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
     print(f"OK: {out} ({size / 1e6:.1f} MB); runtime DLLs: {', '.join(copied) or 'none needed'}; needs: {', '.join(sorted(needed))}")

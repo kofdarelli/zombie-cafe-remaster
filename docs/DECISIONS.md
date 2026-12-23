@@ -156,3 +156,16 @@ When something was unclear, the option closest to the original was taken.
   readable file still wins. Builds hold a list from the game: for the owner's use only. Checked on the Android emulator with both list
   files deleted: "sound list: built in", 202 effects, 2400/2400 frames as on the PC, 0 errors, silent. To install by hand:
   build/package/android/Zombie Cafe (Android).apk. Not yet installed or heard on the phone.
+- 2026-12-23, PC layer, first part (defaults, not asked): PC Options page (F1, or the button in the quit dialog) in the
+  game's own chalkboard, tick boxes and font: full screen (F11, Alt+Enter; borderless, on the monitor the window is on) and
+  mute (M). Kept in pc_options.txt beside the saves; first start windowed with sound. Volumes stay in the game's own
+  Options screen, which has them. The Windows program now uses real pixels on scaled screens (125%, 150%), where Windows
+  used to stretch the picture. The mouse wheel is read (Help pages only so far). Not there yet: rebindable keys, wheel and
+  right-button use in the cafe, keyboard use of the game's own buttons, speed switch, save slots, smooth motion above 60.
+- 2026-12-23, Help and About: on a phone they are web pages from the APK in a WebView over the blackboard (LaunchURL,
+  ShowWebView, HideWebView; classes.dex). The host showed an empty board; now it lays out the same files in the game's font
+  and the pages' colours a little lighter (host/zc_page.h). Differences: not Arial, the three site badges (Facebook,
+  Twitter, YouTube) left out, links to web sites do nothing. "Get More Games" opened a web page: does nothing.
+- 2026-12-23, checked: `python checks/run.py quick zombie-cafe` (tools/check_pc_layer.py) MATCH; real key and mouse
+  messages sent to the window work; 1500 frames with taps identical to the build before (draws, vertices, calls, sounds).
+  Compiled for Android; not run there. The Mac code is written but NOT compiled (it needs GitHub's Mac, so a push).

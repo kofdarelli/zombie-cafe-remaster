@@ -3,7 +3,7 @@
 // calls a phone's GLSurfaceView makes (CreateGame, resize, render each frame, touches, dialog answers).
 //
 //   zc_host <game folder> [--frames N] [--shots f,f] [--taps "f:x,y;..."] [--name run] [--window]
-//           [--spawn F,K,N[,B]] [--chunk 600] [--play] [--trace F]   (F: write every import call of that frame's render)
+//           [--keys "f:F11;..."] [--spawn F,K,N[,B]] [--chunk 600] [--play] [--trace F]   (F: write every import call of that frame's render)
 //
 // Writes build/host/<name>.json (per-frame timings and draw counts) and PNG screenshots. Silent: sounds are
 // recorded, never played. The window opens on the second monitor when there is one.
@@ -24,6 +24,8 @@
 #include "md5.h"
 #include "audio.h"
 #include "zc_quit.h"
+#include "zc_options.h"
+#include "zc_page.h"
 #include <deque>
 #include "machine.h"
 
@@ -73,6 +75,7 @@ struct Args {
     std::map<int, std::vector<std::pair<float, float>>> taps;
     struct Drag { float x0, y0, x1, y1; int frames; };
     std::map<int, Drag> drags;
+    std::map<int, std::vector<std::string>> keys;   // --keys "f:F11;f:M;...": keys pressed at these frames (names: Window::keys)
     std::set<int> back;                     // --back f,f: press Back at these frames              // --drag "f:x0,y0,x1,y1,n;...": press at f, move over n frames, release
     bool window = true, play = false, busy = false, real_clock = false;
     bool pace = false;
@@ -132,6 +135,10 @@ static Args parse(int argc, char** argv) {
         else if (k == "--no-fit") a.no_fit = true;
         else if (k == "--window-size") std::sscanf(next().c_str(), "%dx%d", &a.win_w, &a.win_h);
         else if (k == "--back") { std::stringstream s(next()); std::string t; while (std::getline(s, t, ',')) if (!t.empty()) a.back.insert(std::stoi(t)); }
+        else if (k == "--keys") {
+            std::stringstream s(next()); std::string t;
+            while (std::getline(s, t, ';')) if (auto c = t.find(':'); c != std::string::npos) a.keys[std::stoi(t.substr(0, c))].push_back(t.substr(c + 1));
+        }
         else if (k == "--drag") {
             std::stringstream s(next()); std::string t;
             while (std::getline(s, t, ';')) { int f; Args::Drag d; if (std::sscanf(t.c_str(), "%d:%f,%f,%f,%f,%d", &f, &d.x0, &d.y0, &d.x1, &d.y1, &d.frames) == 6) a.drags[f] = d; }
@@ -175,6 +182,8 @@ struct Java {
     std::map<int, std::string> effect_files;
     std::map<int, int> effect_player; std::deque<int> effect_order;
     std::map<int, int> music_player; std::map<int, std::string> music_name;
+    // the web view over the Help screen's board: LaunchURL's page, and whether it shows (zc_page.h draws it)
+    std::string page_url = "data/help_google.html"; bool page_shown = false; int page_loads = 1;
     void load_music(int id, std::string name) {
         // the Java: ".mp3" becomes ".ogg"; a ".wav" is read from assets/sounds/, anything else from assets/Music/
         if (auto k = name.find(".mp3"); k != std::string::npos) name.replace(k, 4, ".ogg");
@@ -395,6 +404,12 @@ struct Java {
             effect_player.clear(); effect_order.clear(); music_player.clear();
             return JavaVM::I(1);
         };
+        // the web view (classes.dex): LaunchURL loads file:///android_asset/<name> into it, Show/HideWebView; hiding
+        // scrolls it back to the top. LaunchURL2 opens the phone's browser: nothing here (the sites are gone, no network)
+        M[PKG + "fromNative_LaunchURL"] = [this, S](JavaVM&, std::vector<JArg>& a) { page_url = S(a[0]); page_loads++; return JArg{}; };
+        M[PKG + "fromNative_ShowWebView"] = [this](JavaVM&, std::vector<JArg>&) { page_shown = true; return JArg{}; };
+        M[PKG + "fromNative_HideWebView"] = [this](JavaVM&, std::vector<JArg>&) { page_shown = false; page_loads++; return JArg{}; };
+        M[PKG + "fromNative_LaunchURL2"] = [S](JavaVM&, std::vector<JArg>& a) { std::printf("web site not opened: %s\n", S(a[0]).c_str()); return JArg{}; };
         // dialogs: remembered; the driver answers the first button next frame
         M[PKG + "fromNative_initDialog"] = [this, S](JavaVM&, std::vector<JArg>& a) {
             std::vector<std::string> d = {std::to_string(a[0].i)};
@@ -498,6 +513,11 @@ int zc_main(int argc, char** argv) {
             java.load_options();
             std::printf("saves: %s (%zu options kept)\n", sd.c_str(), java.iprefs.size() + java.sprefs.size());
         }
+        PcOptions pc; bool audio_muted = false;
+#ifndef __ANDROID__
+        pc.load(fs);                                     // none kept (every test run by default): windowed, not muted
+        audio_muted = pc.mute;
+#endif
         {   // the effect table (tools/sound_map.py writes it from the game's own Java)
             std::ifstream t(G + "/data/sounds.tsv");
             if (!t) { t.clear(); t.open(G + "/sounds.tsv"); }    // the phone: a data/ folder made over adb is not readable by the app
@@ -512,6 +532,7 @@ int zc_main(int argc, char** argv) {
         }
         rb::Audio audio;
         if (a.sound >= 0 && audio.init(a.sound == 1)) java.audio = &audio;
+        audio.mute(audio_muted);
         std::printf("sound: %s, %zu effects in the table\n", !java.audio ? "off" : a.sound == 1 ? "audible" : "silent (null device)",
                     java.effect_files.size());
         Window win;
@@ -527,6 +548,7 @@ int zc_main(int argc, char** argv) {
         }
         if (a.window && !win.open(a.win_w ? a.win_w : a.w, a.win_h ? a.win_h : a.h, a.play ? "Zombie Cafe" : "Zombie Cafe (route B host)",
                                   !a.play || a.second_monitor)) throw Error("no GL window");
+        if (a.window && pc.fullscreen) pc.fullscreen = win.fullscreen(true);
         GLES gl(m);
         gl.install();
         m.load(slurp(G + "/original/unpacked/lib/armeabi/libZombieCafeAndroid.so"), 0, "libZombieCafeAndroid.so");
@@ -590,9 +612,22 @@ int zc_main(int argc, char** argv) {
         QuitDialog quit;
         if (!quit.load(fs)) std::printf("quit dialog: the game's menu sheet or font is missing; Back only logs\n");
         bool quit_now = false;
+        OptionsScreen options;
+        PageView page; int page_loaded = 0;
+        auto page_up = [&] { return java.page_shown && quit.ready; };
+#ifndef __ANDROID__
+        quit.options_button = true;
+#endif
+        auto pc_changed = [&](int f) {                   // put the PC options into effect and keep them
+            if (a.window && pc.fullscreen != win.is_fullscreen) pc.fullscreen = win.fullscreen(pc.fullscreen);
+            audio.mute(pc.mute);
+            pc.save(fs);
+            std::printf("frame %d: PC options: full screen %s, mute %s\n", f, pc.fullscreen ? "on" : "off", pc.mute ? "on" : "off");
+        };
         auto quit_answer = [&](int r, int f) {
             if (r < 0) return;
             quit.open = false;
+            if (r == 2) { options.open = true; std::printf("frame %d: quit dialog -> Options\n", f); return; }
             std::printf("frame %d: quit dialog -> %s\n", f, r == 0 ? "Yes (the game ends, as ZombieCafeAndroid kills its process)" : "No");
             if (r == 0) { quit_now = true; stop = "quit (Yes in the quit dialog)"; }
         };
@@ -604,15 +639,20 @@ int zc_main(int argc, char** argv) {
             // the Java passes (x, y, 0) to mouseDown/mouseUp, and moves as mouseMove(float[] {x, y, 0, 0}, 1)
             // (while the quit dialog is open it takes the finger, as the Java AlertDialog does)
             auto down = [&](float x, float y) {
+                if (options.open) { options.touch(true, x, y, pc); return; }
                 if (quit.open) { quit.touch(true, x, y); return; }
+                if (page_up() && PageView::inside(x, y)) { page.down(x, y); return; }    // the web view takes its own touches
                 m.call(J + "ZombieCafeAndroid_mouseDown", {vm.env, activity, f2u(x), f2u(y), 0});
             };
             auto up = [&](float x, float y) {
+                if (options.open) { if (options.touch(false, x, y, pc)) pc_changed(f); return; }
                 if (quit.open) { quit_answer(quit.touch(false, x, y), f); return; }
+                if (page.dragging) { page.up(x, y); return; }
                 m.call(J + "ZombieCafeAndroid_mouseUp", {vm.env, activity, f2u(x), f2u(y), 0});
             };
             auto move = [&](float x, float y) {
-                if (quit.open) return;
+                if (quit.open || options.open) return;
+                if (page.dragging) { page.move(x, y); return; }
                 u32 arr = vm.ints({i32(f2u(x)), i32(f2u(y)), 0, 0});
                 m.call(J + "ZombieCafeAndroid_mouseMove", {vm.env, activity, arr, 1});
             };
@@ -639,8 +679,21 @@ int zc_main(int argc, char** argv) {
             // Back: ZombieCafeAndroid.onBackPressed calls HandleBackButton(); when it says true (and no dialog is up)
             // the Java opens its quit dialog. That dialog cannot be cancelled on a phone, so Back does nothing while it
             // is open; on a PC Esc there answers No (default, not asked: what Esc means in a desktop dialog).
+#ifndef __ANDROID__
+            // PC keys: F11 or Alt+Enter full screen, M mute, F1 the options screen; the rest go to that screen while it is up
+            if (auto it = a.keys.find(f); it != a.keys.end()) win.keys.insert(win.keys.end(), it->second.begin(), it->second.end());
+            for (auto& k : win.keys) {
+                if (k == "F11" || k == "Alt+Enter") { pc.fullscreen = !pc.fullscreen; pc_changed(f); }
+                else if (k == "M") { pc.mute = !pc.mute; pc_changed(f); }
+                else if (k == "F1" && quit.ready) { options.open = !options.open; quit.open = false; }
+                else if (options.open) { if (options.key(k, pc)) pc_changed(f); }
+                else if (page_up() && !quit.open) page.key(k);
+            }
+            win.keys.clear();
+#endif
             int presses = win.back + int(a.back.count(f)); win.back = 0;
             for (int k = 0; k < presses; k++) {
+                if (options.open) { options.open = false; continue; }
                 if (quit.open) {
 #ifndef __ANDROID__
                     quit_answer(1, f);
@@ -683,7 +736,16 @@ int zc_main(int argc, char** argv) {
             auto tf = Clock::now();
             if (f == a.trace) m.trace = std::fopen((out + "/" + a.name + "_trace.txt").c_str(), "w");
             m.call(J + "CapcomRenderer_render", {vm.env, activity, 16});
-            if (quit.open) { gl.overlay_begin(); quit.draw(gl); gl.overlay_end(); }
+            if (page_up()) {
+                if (page_loaded != java.page_loads) {
+                    page_loaded = java.page_loads;
+                    std::vector<u8> html; fs.read("assets/" + java.page_url, html, Files::Packaged);
+                    page.load(html, quit.font);
+                    std::printf("frame %d: page %s, %zu lines\n", f, java.page_url.c_str(), page.lines.size());
+                }
+                gl.overlay_begin(); page.draw(gl, quit.font); gl.overlay_end();
+            }
+            if (quit.open || options.open) { gl.overlay_begin(); quit.draw(gl); options.draw(gl, quit, pc); gl.overlay_end(); }
             auto tr = Clock::now();
             if (m.trace && a.trace >= 0) { std::fclose(m.trace); m.trace = nullptr; }
             if (a.shots.count(f)) {

@@ -36,3 +36,11 @@ timeout = 600
 # cmd     = ["{godot}", "--headless", "--audio-driver", "Dummy", "--path", "game", "-s", "res://tests/replay.gd", "--", "level11", "60", "{out}/port.jsonl"]
 # pass    = "^MATCH"
 # est     = 30
+
+[[job]]
+name    = "pc-layer"
+tier    = "quick"
+cmd     = ["{python}", "tools/check_pc_layer.py", "{out}"]
+pass    = "^MATCH"
+est     = 25
+serial  = true

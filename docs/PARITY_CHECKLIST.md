@@ -13,14 +13,14 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | screen | GameStateCafe | symbols | B | runs (spike) | screenshot through real taps |
 | screen | GameStateChooseChef | symbols | B | runs (spike) | screenshot through real taps |
 | screen | GameStateFriendCafe | symbols | - | todo | screenshot through real taps |
-| screen | GameStateFriends | symbols | - | todo | screenshot through real taps |
-| screen | GameStateHelp | symbols | - | todo | screenshot through real taps |
+| screen | GameStateFriends | symbols | B | runs (host): opens, says no connection | screenshot through real taps |
+| screen | GameStateHelp | symbols | B | runs (host): Help and About pages shown, 2026-12-23 | screenshot through real taps |
 | screen | GameStateLoading | symbols | B | runs (spike) | screenshot through real taps |
 | screen | GameStateMainMenu | symbols | B | runs (spike) | screenshot through real taps |
 | screen | GameStateMap | symbols | - | todo | screenshot through real taps |
 | screen | GameStateMarketingIntro | symbols | - | todo | screenshot through real taps |
 | screen | GameStateMeetLocker | symbols | - | todo | screenshot through real taps |
-| screen | GameStateOptions | symbols | - | todo | screenshot through real taps |
+| screen | GameStateOptions | symbols | B | runs (host): opens; sliders and buttons not tried yet | screenshot through real taps |
 | screen | GameStateRaid | symbols | - | todo | screenshot through real taps |
 | screen | GameStateZukan | symbols | - | todo | screenshot through real taps |
 | dialog | BuyToxinDialog | symbols | - | todo | open it in play, screenshot |

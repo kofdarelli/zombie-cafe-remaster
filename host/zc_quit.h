@@ -13,7 +13,8 @@
 
 struct QuitDialog {
     bool open = false;
-    int pressed = -1;                          // the button under a finger now: 0 yes, 1 no
+    int pressed = -1;                          // the button under a finger now: 0 yes, 1 no, 2 options
+    bool options_button = false;               // PC only: a third button, to the PC options (zc_options.h)
     rb::OverlayImage sheet;
     rb::BitmapFont font;
     std::string title = "Exit Game", message;
@@ -26,7 +27,7 @@ struct QuitDialog {
     // places on the 480 x 320 game screen
     static constexpr float PX = 95, PY = 88, PW = 290, PH = 290 * 237.0f / 485;
     static constexpr float BW = 100, BH = 100 * 35.0f / 180, BY = PY + PH - 36;
-    static constexpr float YES_X = 240 - 8 - BW, NO_X = 240 + 8;
+    static constexpr float YES_X = 240 - 8 - BW, NO_X = 240 + 8, OPT_X = 240 - BW / 2, OPT_Y = BY - BH - 4;
 
     bool load(rb::Files& fs) {
         std::vector<rb::u8> png, fnt, fpng, text;
@@ -40,10 +41,10 @@ struct QuitDialog {
         return ready;
     }
 
-    static bool inside(float x, float y, float bx) { return x >= bx && x < bx + BW && y >= BY && y < BY + BH; }
-    // a finger in game pixels; returns 0 when Yes was released on Yes, 1 for No, -1 otherwise
+    static bool inside(float x, float y, float bx, float by = BY) { return x >= bx && x < bx + BW && y >= by && y < by + BH; }
+    // a finger in game pixels; returns 0 when Yes was released on Yes, 1 for No, 2 for Options, -1 otherwise
     int touch(bool down, float x, float y) {
-        int at = inside(x, y, YES_X) ? 0 : inside(x, y, NO_X) ? 1 : -1;
+        int at = inside(x, y, YES_X) ? 0 : inside(x, y, NO_X) ? 1 : options_button && inside(x, y, OPT_X, OPT_Y) ? 2 : -1;
         if (down) { pressed = at; return -1; }
         int r = (at >= 0 && at == pressed) ? at : -1;
         pressed = -1;
@@ -65,5 +66,9 @@ struct QuitDialog {
         float ly = BY + (BH - font.line_h * bs) / 2;
         font.draw_centred(gl, "YES", YES_X + BW / 2, ly, bs, white);
         font.draw_centred(gl, "NO", NO_X + BW / 2, ly, bs, white);
+        if (options_button) {
+            sheet.draw(gl, GREEN[0], GREEN[1], GREEN[2], GREEN[3], OPT_X, OPT_Y, BW, BH, pressed == 2 ? shade : white);
+            font.draw_centred(gl, "PC OPTIONS", OPT_X + BW / 2, ly + OPT_Y - BY, bs, white);
+        }
     }
 };
