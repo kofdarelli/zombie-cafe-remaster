@@ -169,3 +169,6 @@ When something was unclear, the option closest to the original was taken.
 - 2026-12-23, checked: `python checks/run.py quick zombie-cafe` (tools/check_pc_layer.py) MATCH; real key and mouse
   messages sent to the window work; 1500 frames with taps identical to the build before (draws, vertices, calls, sounds).
   Android emulator: Help, link jump and About as on the PC, 0 errors. The Mac code is written but NOT compiled (it needs GitHub's Mac, so a push).
+- 2026-12-23, Mac app rebuilt with PC options, Help pages and keys (owner: "Yes, push it"): branch zc-mac d7c27ce, built on
+  GitHub's Mac (arm64), starts and stops cleanly without the game files, packaged here by tools/package_mac.py. Not seen on
+  a Mac: the new pages, full screen, mute and the keys (F11 and F1 may need Fn, and F11 is also macOS's Show Desktop key).
