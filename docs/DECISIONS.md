@@ -189,3 +189,6 @@ When something was unclear, the option closest to the original was taken.
   the build before with the options off; Android emulator 900 frames equal to the PC; real key, wheel, right-click and close
   messages work. Windows and Android packages rebuilt. The Mac app is still the build before this (needs a push).
 - Kept as the original: Back with the orders board open goes to the main menu, not back to the cafe.
+- 2026-12-23, Mac app rebuilt with the PC layer's second part (owner: "Yes, push it"): framework main 5eb55ad, branch zc-mac
+  4723c51, built on GitHub's Mac (arm64), starts and stops cleanly without the game files, packaged here by
+  tools/package_mac.py. Not seen on a Mac: opening it, the new keys and mouse buttons, zoom, speed, save slots, sound.
