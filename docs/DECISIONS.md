@@ -212,3 +212,6 @@ When something was unclear, the option closest to the original was taken.
   is the build before this (needs a push, and then its HD files); nothing on the phone; a raid won; sound by ear.
 - 2026-12-23, art checks: hd check passes 26 of 28; the two smallest letterings are flagged and kept (hd_overrides/LOG.md).
 - 2026-12-23, test windows are tool windows now: PowerToys FancyZones on this PC moved and resized them, which failed checks.
+- 2026-12-23, Mac app rebuilt with HD art, raids and lists, and the dead-button messages (owner: "Yes, push it"): framework main
+  a9252d7, branch zc-mac d8c8502, built on GitHub's Mac (arm64), packaged here with the 28 HD files (197 MB zip, undamaged).
+  GitHub's Mac has no graphics card, so the program was not seen opening a window there; the HD part has never run on a Mac.
