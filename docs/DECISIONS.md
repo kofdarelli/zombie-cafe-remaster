@@ -168,4 +168,4 @@ When something was unclear, the option closest to the original was taken.
   Twitter, YouTube) left out, links to web sites do nothing. "Get More Games" opened a web page: does nothing.
 - 2026-12-23, checked: `python checks/run.py quick zombie-cafe` (tools/check_pc_layer.py) MATCH; real key and mouse
   messages sent to the window work; 1500 frames with taps identical to the build before (draws, vertices, calls, sounds).
-  Compiled for Android; not run there. The Mac code is written but NOT compiled (it needs GitHub's Mac, so a push).
+  Android emulator: Help, link jump and About as on the PC, 0 errors. The Mac code is written but NOT compiled (it needs GitHub's Mac, so a push).
