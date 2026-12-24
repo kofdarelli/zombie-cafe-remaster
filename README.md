@@ -5,7 +5,9 @@ An unfinished remaster of *Zombie Cafe* (Capcom, 2011) for Windows, Mac and Andr
 The game was not rewritten. Its original code runs inside a program that translates it while it plays; this repository holds
 the game's side of that program, which supplies the screen, sound, controls and saves.
 
-**There are no game files here**, and no ready-made download. The code reads them from a copy of the game (Android 1.1.2).
+**Download:** [Windows, Mac and Android, test version 0.1](https://github.com/kofdarelli/zombie-cafe-remaster/releases/tag/v0.1)
+
+The repository itself holds no game files; the downloads are complete and need nothing else.
 
 ## What works
 
