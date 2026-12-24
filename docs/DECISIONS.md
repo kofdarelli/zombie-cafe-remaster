@@ -262,3 +262,5 @@ When something was unclear, the option closest to the original was taken.
   chip, with the same bits). Defaults, not asked: landscape only; original art, as on Android; a small arrow in the black bar on the left
   is the Back key iPhones lack; Yes in the quit dialog ends the app; the cafe is saved and the sound stops when the app leaves the
   screen; the sound follows the phone's silent switch; iOS 15 or newer. The .ipa is not signed: the installing tool does that.
+  Checked in Apple's simulator (iPhone 16, iOS 26.2) on GitHub's Mac: 1150 of 1150 frames as on the PC; touch, Back, leaving (the cafe
+  is saved then), returning, closing and reopening. Not checked: a real iPhone, its speed, sound by ear.

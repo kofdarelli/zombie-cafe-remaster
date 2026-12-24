@@ -3,19 +3,20 @@
 set -u; GAMEDIR=$(cd "$1" && pwd); APP=$2; ID=org.remaster.zombiecafe; PROGRAM=ZombieCafe; GAME_W=480; GAME_H=320
 source runtime/host/ios_app/sim_lib.sh
 phone_on
-test_run "$GAMEDIR" --name ios --frames 900 --taps "420:375,252;600:37,170;800:445,298" --shots 300,590,890 --save-dir /tmp/s1 | grep -vE "^ *(frame|saves)" | tail -25
-cp "$GAMEDIR"/build/host/ios*.png shots/ 2>/dev/null
+# a cafe from nothing: the chef, the tutorial skipped, back to the menu, which saves. The same run on the PC gives the sum below.
+rm -rf /tmp/cafe
+test_run "$GAMEDIR" --name ios --frames 1150 --taps "420:375,252;530:70,130;610:372,262;760:452,302" --open 850 --back 1000,1060 --save-dir /tmp/cafe | grep -E "chunk|errors|window|Back|STOP|rror"
 python3 - "$GAMEDIR/build/host/ios.json" <<'P'
 import json,sys,hashlib
-r=json.load(open(sys.argv[1]))["rows"]
-print("frames", len(r), "sum", hashlib.sha256(json.dumps([x[4:7] for x in r]).encode()).hexdigest()[:16])
+r=json.load(open(sys.argv[1]))["rows"]; s=hashlib.sha256(json.dumps([x[4:7] for x in r]).encode()).hexdigest()[:16]
+print("frames", len(r), "sum", s, "SAME AS THE PC" if s=="fb484ead1ae4f18a" else "DIFFERENT FROM THE PC")
 P
 xcrun simctl terminate "$SIM" "$ID" 2>/dev/null
-LOG="$(data)/Library/Application Support/Zombie Cafe Remaster/log.txt"
-turn; play title; $ui window Simulator; alive
-tap 375 252; sleep 8; shot started
-tap 240 160; sleep 4; shot touched
-back; sleep 4; shot back
-away; again; alive
-quit; tail -30 "$LOG"; cp "$LOG" shots/log1.txt
-play reopened; tap 375 252; sleep 8; shot reopened_cafe; quit; cp "$LOG" shots/log2.txt; tail -12 "$LOG"; ls -la "$(dirname "$LOG")/save"; crashes
+HOME_="$(data)/Library/Application Support/Zombie Cafe Remaster"; LOG="$HOME_/log.txt"; SAVE="$HOME_/save"; mkdir -p "$SAVE"; cp /tmp/cafe/* "$SAVE/"
+when() { stat -f "%Sm  %z  %N" -t "%H:%M:%S" "$SAVE"/*.caf | sed 's|/.*/||'; }
+when; turn; play title; tap 375 252; sleep 14; shot cafe
+tap 240 160; sleep 3; shot cafe_touched
+date +%H:%M:%S; away; when; again; alive
+back; sleep 4; shot after_back
+quit; cp "$LOG" shots/log1.txt; cat "$LOG"
+play reopened; tap 375 252; sleep 14; shot reopened_cafe; quit; cp "$LOG" shots/log2.txt; tail -4 "$LOG"; crashes
