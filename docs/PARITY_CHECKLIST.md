@@ -8,7 +8,7 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 
 | Group | Feature | From | Evidence | Status | How it is checked |
 |---|---|---|---|---|---|
-| screen | GameStateBackupSelection | symbols | - | todo | screenshot through real taps |
+| screen | GameStateBackupSelection | symbols | B | runs (bot): by calling the game's own function, forced_backup, 2026-12-24 | screenshot through real taps |
 | screen | GameStateBusy | symbols | B | runs (host): the wait of the toxin shop, ended by the game's own call, 2026-12-23 | screenshot through real taps |
 | screen | GameStateCafe | symbols | B | runs (host): play, hud buttons, keys, zoom, placing a stove, a customer's panel, 2026-12-23 | screenshot through real taps |
 | screen | GameStateChooseChef | symbols | B | runs (spike) | screenshot through real taps |
@@ -21,7 +21,7 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | screen | GameStateMarketingIntro | symbols | - | todo | screenshot through real taps |
 | screen | GameStateMeetLocker | symbols | B | runs (host): opens empty, 2026-12-23 | screenshot through real taps |
 | screen | GameStateOptions | symbols | B | runs (host): volume sliders, notification list, delete-data question, 2026-12-23 | screenshot through real taps |
-| screen | GameStateRaid | symbols | B | runs (host): loads, attack, energize, retreat, zoom, defeat result; a win not seen, 2026-12-23 | screenshot through real taps |
+| screen | GameStateRaid | symbols | B | runs (host): loads, attack, energize, retreat, zoom, defeat result; won with rested zombies: "Your zombies won", stolen dish and money, 2026-12-24 | screenshot through real taps |
 | screen | GameStateZukan | symbols | B | runs (host): Featured, All, a card, 2026-12-23 | screenshot through real taps |
 | dialog | BuyToxinDialog | symbols | B | runs (host): price button with and without Free toxin, 2026-12-23 | open it in play, screenshot |
 | dialog | CCDialog | symbols | - | todo | open it in play, screenshot |
@@ -29,14 +29,14 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | dialog | EnemyCafeDialog | symbols | B | runs (host), 2026-12-23 | open it in play, screenshot |
 | dialog | FacebookNagDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | FeaturedItemDialog | symbols | - | todo | open it in play, screenshot |
-| dialog | FrequentFryerDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | FrequentFryerDialog | symbols | B | runs (bot): by calling the game's own function, forced_dialogs, 2026-12-24 | open it in play, screenshot |
 | dialog | FridgeDialog | symbols | B | runs (host): opens, empty fridge, 2026-12-23 | open it in play, screenshot |
 | dialog | FriendMenuDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | InviteDialog | symbols | B | runs (host): Facebook button says it is not part of this version, 2026-12-23 | open it in play, screenshot |
 | dialog | LevelUpDialog | symbols | B | runs (host): level 2 by buying a stove; Share says it is not part of this version, 2026-12-23 | open it in play, screenshot |
 | dialog | MagicFridgeDialog | symbols | B | runs (host), opened by a test call, 2026-12-23 | open it in play, screenshot |
 | dialog | NoticeDialog | symbols | B | runs (host): "select a staff member first", "no zombies to attack with", 2026-12-23 | open it in play, screenshot |
-| dialog | ObjectiveCompleteDialog | symbols | - | todo | open it in play, screenshot |
+| dialog | ObjectiveCompleteDialog | symbols | B | runs (bot): by calling the game's own function, forced_dialogs, 2026-12-24 | open it in play, screenshot |
 | dialog | ObjectiveDialog | symbols | B | runs (host), 2026-12-23 | open it in play, screenshot |
 | dialog | OfferTakeOverDialog | symbols | - | todo | open it in play, screenshot |
 | dialog | PendingOrderDialog | symbols | B | runs (host): opens, empty lists, 2026-12-23 | open it in play, screenshot |
@@ -46,136 +46,136 @@ Counts (row count = data count): screen 15, dialog 20, task 17, sound 55, music 
 | task | AttackTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
 | task | CleanupTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | CookTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
-| task | DaydreamTask | symbols | - | todo | trace the task in a busy cafe |
+| task | DaydreamTask | symbols | B | runs (bot): by calling the game's own function, forced_dream, 2026-12-24 | trace the task in a busy cafe |
 | task | DishToCounterTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
 | task | EatTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
-| task | FeastTask | symbols | - | todo | trace the task in a busy cafe |
+| task | FeastTask | symbols | B | runs (bot): in play, raid0056, 2026-12-24 | trace the task in a busy cafe |
 | task | FindSeatTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | FollowTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | GuardTask | symbols | - | todo | trace the task in a busy cafe |
 | task | InfectTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
 | task | MoveTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | ReanimateTask | symbols | B | runs (host): seen on screen, 2026-12-23 | trace the task in a busy cafe |
-| task | RestTask | symbols | - | todo | trace the task in a busy cafe |
+| task | RestTask | symbols | B | runs (bot): in play, cafe0020, 2026-12-24 | trace the task in a busy cafe |
 | task | ServeTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
 | task | StealFoodTask | symbols | - | todo | trace the task in a busy cafe |
 | task | WaitTask | symbols | B | runs (host): its code counted in a cafe or raid, 2026-12-23 | trace the task in a busy cafe |
-| sound | blender (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | blendershort (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | bookclose (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | brains (6 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | buyerror (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | camera (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | cash (3 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | cash2tip (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | chopping (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | click (21 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | daydreamfemale (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | daydreammale (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | dinnerambiantloop (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | dish (8 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | dooropen (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | drinkpour (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | eggtimer (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | femaledying (3 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | femaledying1edit (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | femaledying7edit (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | femalegroupscream (3 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | femalegrunt (9 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | femalescream (8 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | fly (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | frying (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | groan (10 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | groupscream (5 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | grunt (23 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | hauntedhousetransformationpoof (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | hit (5 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | impact (8 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | longcook (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | maledying (7 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | malegroupscream (3 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | malegrunt (8 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | manscream (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | neonsign (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | objectplacement (3 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | pageflip (4 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | pickupitem (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | pop (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | putdownitem (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | rotate (3 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | scream (7 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | select (6 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | selectinghuman (14 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | signflicker (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | spray (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | textboxpop (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | unlockdialog (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | zombiedying (2 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | zombiedyingfemale (2 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | zombieeating (1 file) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | zombierefreshfemale (2 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| sound | zombierefreshmale (2 files) | res/raw | - | todo | sound log: fromNative_startEffect ids |
-| music | Zombie Theme V1 | assets/Music | - | todo | fromNative_loadMusic / startMusic |
-| animation | attack2NW | assets/data/animation | - | todo | seen in play |
-| animation | attack2SW | assets/data/animation | - | todo | seen in play |
-| animation | attackHumanNW | assets/data/animation | - | todo | seen in play |
-| animation | attackHumanSW | assets/data/animation | - | todo | seen in play |
-| animation | attackNW | assets/data/animation | - | todo | seen in play |
-| animation | attackSW | assets/data/animation | - | todo | seen in play |
-| animation | bumpNW | assets/data/animation | - | todo | seen in play |
-| animation | bumpSW | assets/data/animation | - | todo | seen in play |
-| animation | carryNW | assets/data/animation | - | todo | seen in play |
-| animation | carrySW | assets/data/animation | - | todo | seen in play |
-| animation | celebrateNW | assets/data/animation | - | todo | seen in play |
-| animation | celebrateSW | assets/data/animation | - | todo | seen in play |
-| animation | crouchNW | assets/data/animation | - | todo | seen in play |
-| animation | crouchSW | assets/data/animation | - | todo | seen in play |
-| animation | deathNW | assets/data/animation | - | todo | seen in play |
-| animation | deathSW | assets/data/animation | - | todo | seen in play |
-| animation | eatNW | assets/data/animation | - | todo | seen in play |
-| animation | eatSW | assets/data/animation | - | todo | seen in play |
-| animation | feastNW | assets/data/animation | - | todo | seen in play |
-| animation | feastSW | assets/data/animation | - | todo | seen in play |
-| animation | hitNW | assets/data/animation | - | todo | seen in play |
-| animation | hitSW | assets/data/animation | - | todo | seen in play |
-| animation | hung2NW | assets/data/animation | - | todo | seen in play |
-| animation | hung2SW | assets/data/animation | - | todo | seen in play |
-| animation | hungNW | assets/data/animation | - | todo | seen in play |
-| animation | hungSW | assets/data/animation | - | todo | seen in play |
-| animation | hungry1NW | assets/data/animation | - | todo | seen in play |
-| animation | hungry1SW | assets/data/animation | - | todo | seen in play |
-| animation | hungry2NW | assets/data/animation | - | todo | seen in play |
-| animation | hungry2SW | assets/data/animation | - | todo | seen in play |
-| animation | idle3NW | assets/data/animation | - | todo | seen in play |
-| animation | idle3SW | assets/data/animation | - | todo | seen in play |
-| animation | idle4NW | assets/data/animation | - | todo | seen in play |
-| animation | idle4SW | assets/data/animation | - | todo | seen in play |
-| animation | idle5NW | assets/data/animation | - | todo | seen in play |
-| animation | idle5SW | assets/data/animation | - | todo | seen in play |
-| animation | idleNW | assets/data/animation | - | todo | seen in play |
-| animation | idleSW | assets/data/animation | - | todo | seen in play |
-| animation | mouthwipeNW | assets/data/animation | - | todo | seen in play |
-| animation | mouthwipeSW | assets/data/animation | - | todo | seen in play |
-| animation | operateNW | assets/data/animation | - | todo | seen in play |
-| animation | operateSW | assets/data/animation | - | todo | seen in play |
-| animation | riseNW | assets/data/animation | - | todo | seen in play |
-| animation | riseSW | assets/data/animation | - | todo | seen in play |
-| animation | runNW | assets/data/animation | - | todo | seen in play |
-| animation | runSW | assets/data/animation | - | todo | seen in play |
-| animation | serveNW | assets/data/animation | - | todo | seen in play |
-| animation | serveSW | assets/data/animation | - | todo | seen in play |
-| animation | sitNW | assets/data/animation | - | todo | seen in play |
-| animation | sitSW | assets/data/animation | - | todo | seen in play |
-| animation | startledNW | assets/data/animation | - | todo | seen in play |
-| animation | startledSW | assets/data/animation | - | todo | seen in play |
-| animation | walk2NW | assets/data/animation | - | todo | seen in play |
-| animation | walk2SW | assets/data/animation | - | todo | seen in play |
-| animation | walk3NW | assets/data/animation | - | todo | seen in play |
-| animation | walk3SW | assets/data/animation | - | todo | seen in play |
-| animation | walk4NW | assets/data/animation | - | todo | seen in play |
-| animation | walk4SW | assets/data/animation | - | todo | seen in play |
-| animation | walkNW | assets/data/animation | - | todo | seen in play |
-| animation | walkSW | assets/data/animation | - | todo | seen in play |
+| sound | blender (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | blendershort (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | bookclose (1 file) | res/raw | B | runs (bot): in play, crawl0028, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | brains (6 files) | res/raw | B | runs (bot): 6 of 6 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | buyerror (1 file) | res/raw | B | runs (bot): in play, cafe0015, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | camera (1 file) | res/raw | B | runs (bot): in play, cafe0015, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | cash (3 files) | res/raw | B | runs (bot): 3 of 3 files, by calling the game's own function, cafe0022, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | cash2tip (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | chopping (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | click (21 files) | res/raw | B | runs (bot): 21 of 21 files, by calling the game's own function, crawl0000, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | daydreamfemale (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_dream, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | daydreammale (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_dream, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | dinnerambiantloop (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | dish (8 files) | res/raw | B | runs (bot): 8 of 8 files, by calling the game's own function, raid0000, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | dooropen (1 file) | res/raw | B | runs (bot): in play from a cafe the bots had helped, cafe0019, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | drinkpour (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | eggtimer (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | femaledying (3 files) | res/raw | B | runs (bot): 3 of 3 files, in play from a cafe the bots had helped, raid0005, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | femaledying1edit (1 file) | res/raw | B | runs (bot): in play from a cafe the bots had helped, raid0039, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | femaledying7edit (1 file) | res/raw | B | runs (bot): in play from a cafe the bots had helped, raid0066, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | femalegroupscream (3 files) | res/raw | B | runs (bot): 3 of 3 files, by calling the game's own function, raid0057, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | femalegrunt (9 files) | res/raw | B | runs (bot): 9 of 9 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | femalescream (8 files) | res/raw | B | runs (bot): 8 of 8 files, by calling the game's own function, cafe0010, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | fly (1 file) | res/raw | B | runs (bot): in play, crawl0001, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | frying (1 file) | res/raw | B | runs (bot): in play, raid0020, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | groan (10 files) | res/raw | B | runs (bot): 10 of 10 files, in play from a cafe the bots had helped, raid0056, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | groupscream (5 files) | res/raw | B | runs (bot): 5 of 5 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | grunt (23 files) | res/raw | B | runs (bot): 23 of 23 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | hauntedhousetransformationpoof (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | hit (5 files) | res/raw | B | runs (bot): 5 of 5 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | impact (8 files) | res/raw | B | runs: 7 of 8 files by calling the game's own function; impact4 is not in the game's own sound table, so the original never plays it, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | longcook (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | maledying (7 files) | res/raw | B | runs (bot): 7 of 7 files, in play from a cafe the bots had helped, raid0000, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | malegroupscream (3 files) | res/raw | B | runs (bot): 3 of 3 files, in play from a cafe the bots had helped, raid0071, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | malegrunt (8 files) | res/raw | B | runs (bot): 8 of 8 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | manscream (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | neonsign (1 file) | res/raw | B | runs (bot): in play, crawl0001, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | objectplacement (3 files) | res/raw | B | runs (bot): 3 of 3 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | pageflip (4 files) | res/raw | B | runs (bot): 4 of 4 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | pickupitem (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | pop (1 file) | res/raw | B | runs (bot): in play, crawl0005, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | putdownitem (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | rotate (3 files) | res/raw | B | runs (bot): 3 of 3 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | scream (7 files) | res/raw | B | runs (bot): 7 of 7 files, by calling the game's own function, raid0000, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | select (6 files) | res/raw | B | runs (bot): 6 of 6 files, by calling the game's own function, crawl0002, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | selectinghuman (14 files) | res/raw | B | runs (bot): 14 of 14 files, by calling the game's own function, cafe0020, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | signflicker (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | spray (1 file) | res/raw | C | never played by the original: not in its sound table, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | textboxpop (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | unlockdialog (1 file) | res/raw | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | zombiedying (2 files) | res/raw | B | runs (bot): 2 of 2 files, in play, raid0020, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | zombiedyingfemale (2 files) | res/raw | B | runs (bot): 2 of 2 files, in play from a cafe the bots had helped, raid0030, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | zombieeating (1 file) | res/raw | B | runs (bot): in play, raid0056, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | zombierefreshfemale (2 files) | res/raw | B | runs (bot): 2 of 2 files, in play from a cafe the bots had helped, cafe0003, 2026-12-24 | sound log: fromNative_startEffect ids |
+| sound | zombierefreshmale (2 files) | res/raw | B | runs (bot): 2 of 2 files, by calling the game's own function, forced_sounds, 2026-12-24 | sound log: fromNative_startEffect ids |
+| music | Zombie Theme V1 | assets/Music | B | runs (bot): by calling the game's own function, forced_sounds, 2026-12-24 | fromNative_loadMusic / startMusic |
+| animation | attack2NW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | attack2SW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, cafe0004, 2026-12-24 | seen in play |
+| animation | attackHumanNW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | attackHumanSW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | attackNW | assets/data/animation | B | runs (bot): in play, raid0020, 2026-12-24 | seen in play |
+| animation | attackSW | assets/data/animation | B | runs (bot): in play, raid0020, 2026-12-24 | seen in play |
+| animation | bumpNW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | bumpSW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | carryNW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0000, 2026-12-24 | seen in play |
+| animation | carrySW | assets/data/animation | B | runs (bot): in play, cafe0002, 2026-12-24 | seen in play |
+| animation | celebrateNW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | celebrateSW | assets/data/animation | B | runs (bot): in play, cafe0015, 2026-12-24 | seen in play |
+| animation | crouchNW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0000, 2026-12-24 | seen in play |
+| animation | crouchSW | assets/data/animation | B | runs (bot): in play, raid0056, 2026-12-24 | seen in play |
+| animation | deathNW | assets/data/animation | B | runs (bot): in play, raid0020, 2026-12-24 | seen in play |
+| animation | deathSW | assets/data/animation | B | runs (bot): in play, crawl0066, 2026-12-24 | seen in play |
+| animation | eatNW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0039, 2026-12-24 | seen in play |
+| animation | eatSW | assets/data/animation | B | runs (bot): in play, cafe0002, 2026-12-24 | seen in play |
+| animation | feastNW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0000, 2026-12-24 | seen in play |
+| animation | feastSW | assets/data/animation | B | runs (bot): in play, raid0056, 2026-12-24 | seen in play |
+| animation | hitNW | assets/data/animation | B | runs (bot): in play, raid0056, 2026-12-24 | seen in play |
+| animation | hitSW | assets/data/animation | B | runs (bot): in play, raid0056, 2026-12-24 | seen in play |
+| animation | hung2NW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | hung2SW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | hungNW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | hungSW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | hungry1NW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | hungry1SW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | hungry2NW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | hungry2SW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | idle3NW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, cafe0003, 2026-12-24 | seen in play |
+| animation | idle3SW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, cafe0013, 2026-12-24 | seen in play |
+| animation | idle4NW | assets/data/animation | B | runs (bot): in play, cafe0015, 2026-12-24 | seen in play |
+| animation | idle4SW | assets/data/animation | B | runs (bot): in play, raid0001, 2026-12-24 | seen in play |
+| animation | idle5NW | assets/data/animation | B | runs (bot): in play, cafe0015, 2026-12-24 | seen in play |
+| animation | idle5SW | assets/data/animation | B | runs (bot): in play, cafe0000, 2026-12-24 | seen in play |
+| animation | idleNW | assets/data/animation | B | runs (bot): in play, raid0020, 2026-12-24 | seen in play |
+| animation | idleSW | assets/data/animation | B | runs (bot): in play, crawl0001, 2026-12-24 | seen in play |
+| animation | mouthwipeNW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0000, 2026-12-24 | seen in play |
+| animation | mouthwipeSW | assets/data/animation | B | runs (bot): in play, raid0056, 2026-12-24 | seen in play |
+| animation | operateNW | assets/data/animation | B | runs (bot): in play, raid0020, 2026-12-24 | seen in play |
+| animation | operateSW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | riseNW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | riseSW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | runNW | assets/data/animation | B | runs (bot): in play, raid0020, 2026-12-24 | seen in play |
+| animation | runSW | assets/data/animation | B | runs (bot): in play, raid0020, 2026-12-24 | seen in play |
+| animation | serveNW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0000, 2026-12-24 | seen in play |
+| animation | serveSW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0000, 2026-12-24 | seen in play |
+| animation | sitNW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, raid0007, 2026-12-24 | seen in play |
+| animation | sitSW | assets/data/animation | B | runs (bot): in play, crawl0001, 2026-12-24 | seen in play |
+| animation | startledNW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_dream, 2026-12-24 | seen in play |
+| animation | startledSW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | walk2NW | assets/data/animation | B | runs (bot): in play, cafe0002, 2026-12-24 | seen in play |
+| animation | walk2SW | assets/data/animation | B | runs (bot): in play, raid0056, 2026-12-24 | seen in play |
+| animation | walk3NW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | walk3SW | assets/data/animation | B | runs (bot): in play from a cafe the bots had helped, cafe0004, 2026-12-24 | seen in play |
+| animation | walk4NW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | walk4SW | assets/data/animation | B | runs (bot): by calling the game's own function, forced_anims, 2026-12-24 | seen in play |
+| animation | walkNW | assets/data/animation | B | runs (bot): in play, crawl0001, 2026-12-24 | seen in play |
+| animation | walkSW | assets/data/animation | B | runs (bot): in play, crawl0001, 2026-12-24 | seen in play |
 | picture sheet | Default-72A.png | assets/images | B | original and HD drawn (host), 2026-12-23 | drawn; HD swap later |
 | picture sheet | Default.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |
 | picture sheet | Default@2x.png | assets/images | C | not loaded by the game on this kind of screen, 2026-12-23 | drawn; HD swap later |

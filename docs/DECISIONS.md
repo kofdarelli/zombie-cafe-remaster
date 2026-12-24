@@ -215,3 +215,19 @@ When something was unclear, the option closest to the original was taken.
 - 2026-12-23, Mac app rebuilt with HD art, raids and lists, and the dead-button messages (owner: "Yes, push it"): framework main
   a9252d7, branch zc-mac d8c8502, built on GitHub's Mac (arm64), packaged here with the 28 HD files (197 MB zip, undamaged).
   GitHub's Mac has no graphics card, so the program was not seen opening a window there; the HD part has never run on a Mac.
+
+## Bots, the tick-off list and the sound check (2026-12-24)
+
+- `tools/explore.py` finds what the port shows and plays: `crawl` (every button of every screen), `cafe` (infect, cook, shop,
+  let hours pass), `raid` (map, attack, reward), `forced` (what chance did not reach, by the game's own functions). `fill`
+  writes the checklist. Results and the way to each: `build/bots/found.json`. `tools/zcbot.py` reads the game's memory.
+- Default, not asked: three grades of proof. "In play"; "in play from a cafe the bots had helped" (a bot filled up zombies'
+  energy, or the run began from a save another bot left); "by calling the game's own function" (it loads, draws or sounds;
+  that its moment comes in play is not shown).
+- Checked: all 60 animations drawn, 202 of 204 sound files played (the other two are not in the game's sound table).
+  Raids end with the reward screen; a zombie hangs in the meat locker; the backup screen opens.
+- Found: the game keeps only two of a character's four directions and mirrors them, so counting by file name alone missed half.
+- Found: "Online Frequent Fryer" (a reward for coming back each day) draws and works, but the old server had to start it.
+- `tools/check_sound.py` (checks "sound-raid", quick, and "sound-table", full): a raid and the whole sound table, recorded twice, must be equal files and match
+  the mix built from the original sounds. It says nothing about whether a sound fits its moment: that needs ears.
+- Not reached: the marketing intro, seven dialogs, two tasks (guard, steal food), entry by entry proof of the nine data tables.

@@ -28,6 +28,7 @@
 #include "zc_page.h"
 #include <deque>
 #include "machine.h"
+#include "remote.h"
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>                                 // _NSGetExecutablePath: where the app's program is
@@ -85,6 +86,8 @@ struct Args {
     bool hint = false;                      // --hint: paced runs report each frame's work time (not yet shown to help)
     double hint_ms = 16.667;                // its target            // --second-monitor: a --play window on the second monitor (tests)                      // --pace: 60 frames a second as in play, but a test run (fixed length)
     std::string hd_dir, dump_textures;
+    bool cover = false, remote = false;     // --cover: which functions, animations and sounds ran; --remote: remote.h
+    std::string record;                     // --record-sound F.wav: the mix goes to a file instead of a device
     std::vector<std::string> count;
     std::string save_dir;                   // --save-dir D: keep saves there (across runs). Default: with --play the
                                             // player's own folder (user_dir/save), else a fresh folder per test run
@@ -141,6 +144,9 @@ static Args parse(int argc, char** argv) {
             std::stringstream s(next()); std::string t;
             while (std::getline(s, t, ';')) if (auto c = t.find(':'); c != std::string::npos) a.keys[std::stoi(t.substr(0, c))].push_back(t.substr(c + 1));
         }
+        else if (k == "--cover") a.cover = true;
+        else if (k == "--remote") a.remote = a.cover = true;
+        else if (k == "--record-sound") a.record = next();
         else if (k == "--hd-dir") a.hd_dir = next();
         else if (k == "--dump-textures") a.dump_textures = next();
         else if (k == "--call") {   // tests: "f:symbol,arg,...;..." calls a game function before frame f ("cafe" = the open GameStateCafe)
@@ -163,12 +169,17 @@ static Args parse(int argc, char** argv) {
     return a;
 }
 
+static long long skipped = 0;                             // tests: seconds the remote control let go by (Remote "clock")
+
 // ---------------------------------------------------------------- the Java half: CC_Android stand-ins
 struct Java {
     JavaVM& vm; Files& fs;
     std::map<std::string, i64> iprefs; std::map<std::string, std::string> sprefs;
     std::vector<std::vector<std::string>> dialogs;
     std::vector<std::string> sounds;
+    int frame = 0;
+    struct SoundEvent { int frame; std::string what; int id; std::string file; float vol; };
+    std::vector<SoundEvent> events;                      // what should be heard, for the sound checks (--record-sound)
     std::map<std::string, std::string> options_read;
     int saves_written = 0;
     bool real_clock = false;                             // --play (or --real-clock): the computer's clock
@@ -209,7 +220,7 @@ struct Java {
         music_player[id] = p;
     }
     void start_effect(int id, float vol) {
-        if (!audio) return;
+        if (!audio) { if (auto f = effect_files.find(id); f != effect_files.end()) events.push_back({frame, "effect", id, f->second, vol}); return; }   // asked for, not played
         auto it = effect_player.find(id);
         int p;
         if (it != effect_player.end()) {
@@ -228,6 +239,7 @@ struct Java {
         }
         effect_order.push_back(id);
         audio->loop(p, false); audio->volume(p, vol); audio->play(p);
+        events.push_back({frame, "effect", id, effect_files[id], vol});
     }
 
     // CC_Android's file rule (read from classes.dex): a name containing one of these is the app's own saved file
@@ -323,7 +335,7 @@ struct Java {
         //   GetDate(k) = Calendar field k: 0 year, 1 month (1-12), 2 day, 3 hour (0-23), 4 minute, 5 second; else 99
         //   GetDateString(k) = now as "yyyy-MM-dd HH:mm:ss" (k is only logged), local time
         M[PKG + "fromNative_CCSecondsSince1970"] = [this](JavaVM&, std::vector<JArg>&) {
-            return JavaVM::I(real_clock ? i64(std::time(nullptr)) : 1734800000);
+            return JavaVM::I(real_clock ? i64(std::time(nullptr)) : 1734800000 + skipped);
         };
         M[PKG + "fromNative_GetDate"] = [this](JavaVM&, std::vector<JArg>& a) {
             if (!real_clock) return JavaVM::I(0);
@@ -389,15 +401,18 @@ struct Java {
             sounds.push_back("start music " + std::to_string(id));
             // the Java: when that music is not loaded, fromNative_loadMusic(0, "Zombie Theme V1.ogg")
             if (audio && !music_player.count(id)) load_music(id, music_name.count(id) ? music_name[id] : "Zombie Theme V1.ogg");
-            if (auto it = music_player.find(id); audio && it != music_player.end() && !audio->playing(it->second)) audio->play(it->second);
+            if (auto it = music_player.find(id); audio && it != music_player.end() && !audio->playing(it->second)) {
+                audio->play(it->second); events.push_back({frame, "music", id, music_name[id], 1});
+            }
             return JavaVM::I(1);
         };
         M[PKG + "fromNative_stopMusic"] = [this](JavaVM&, std::vector<JArg>& a) {
-            if (auto it = music_player.find(int(a[0].i)); audio && it != music_player.end()) audio->pause(it->second);
+            if (auto it = music_player.find(int(a[0].i)); audio && it != music_player.end()) { if (audio->playing(it->second)) events.push_back({frame, "music stop", int(a[0].i), "", 0}); audio->pause(it->second); }
             return JavaVM::I(1);
         };
         M[PKG + "fromNative_setMusicVolume"] = [this](JavaVM&, std::vector<JArg>& a) {
             sounds.push_back("music volume " + std::to_string(a[0].i) + " " + std::to_string(a[1].d));
+            events.push_back({frame, "music volume", int(a[0].i), "", float(a[1].d)});
             if (auto it = music_player.find(int(a[0].i)); audio && it != music_player.end()) audio->volume(it->second, float(a[1].d));
             return JavaVM::I(1);
         };
@@ -553,7 +568,8 @@ static int zc_run(int argc, char** argv, bool restarted) {
             while (in >> i >> f) java.effect_files[i] = f;
         }
         rb::Audio audio;
-        if (a.sound >= 0 && audio.init(a.sound == 1)) java.audio = &audio;
+        if (!a.record.empty()) { if (!audio.record(a.record)) throw Error("cannot write " + a.record); java.audio = &audio; }
+        else if (a.sound >= 0 && audio.init(a.sound == 1)) java.audio = &audio;
         audio.mute(pc.mute);
         std::printf("sound: %s, %zu effects in the table\n", !java.audio ? "off" : a.sound == 1 ? "audible" : "silent (null device)",
                     java.effect_files.size());
@@ -614,6 +630,28 @@ static int zc_run(int argc, char** argv, bool restarted) {
             advances++; advance_max = std::max(advance_max, t);
             if (advances <= 5 || t > 100000) std::printf("frame %d: advanceTime %lld\n", cur_frame, (long long)t);
         });
+        // --cover: animations by the game's own numbers (animationData: type, animation, facing 1 SW / 2 NW, file)
+        std::map<std::pair<int, int>, std::string> anim_names;
+        struct Seen { int made = -1, drawn = -1; };
+        std::map<std::string, Seen> anims;
+        std::map<u32, std::string> anim_of;              // a live ToonAnimation -> its file
+        if (a.cover) {
+            std::vector<u8> d; fs.read("assets/data/animationData.bin.mid", d, Files::Packaged);
+            for (size_t i = 1; i + 5 <= d.size();) {
+                size_t n = d[i + 3] << 8 | d[i + 4]; std::string s(d.begin() + i + 5, d.begin() + std::min(d.size(), i + 5 + n));
+                s = s.substr(0, s.find('.')); anim_names[{d[i + 1], d[i + 2]}] = s; anims[s]; i += 5 + n;
+            }
+            static std::string making;
+            m.span("_ZNK13CharacterData15createAnimationEhhh", [&](Machine& m) {
+                int k = int(m.arg(2) & 255), face = int(m.arg(3) & 255);
+                auto it = anim_names.find({k, face});    // facings without a file of their own show the other one mirrored (the table in createAnimation)
+                if (it == anim_names.end()) { static const int other[4] = {1, 0, 3, 2}; it = anim_names.find({k, face < 4 ? other[face] : 255}); }
+                making = it == anim_names.end() ? "" : it->second;
+            }, [&](Machine& m) { u32 p = m.reg(0); if (p) anim_of[p] = making; if (auto& s = anims[making]; s.made < 0) s.made = cur_frame; });
+            for (const char* n : {"_ZN13ToonAnimation4drawEP14CapcomGraphicsii", "_ZN13ToonAnimation4drawEP14CapcomGraphicsii8ccMat2x3"})
+                m.probe(n, [&](Machine& m) { if (auto it = anim_of.find(m.arg(0)); it != anim_of.end()) if (auto& s = anims[it->second]; s.drawn < 0) s.drawn = cur_frame; });
+            m.cover_functions();
+        }
         u32 toxin_shop = 0;                              // the BuyToxinDialog that is up
         m.probe("_ZN14BuyToxinDialog4tickEl", [&toxin_shop](Machine& m) { toxin_shop = m.arg(0); });
         for (auto& sym : a.count)
@@ -766,8 +804,46 @@ static int zc_run(int argc, char** argv, bool restarted) {
             default: return false;
             }
         };
+        Remote remote{m}; remote.on = a.remote;
+        std::string shot_to;
+        size_t sounds_told = 0;
+        remote.other = [&](const std::string& c, std::istringstream& in) -> std::string {
+            float x, y, x1, y1; int n, f = cur_frame + 1; std::string s;
+            if (c == "tap") { in >> x >> y; a.taps[f].push_back({x, y}); return "ok"; }
+            if (c == "drag") { in >> x >> y >> x1 >> y1 >> n; a.drags[f] = {x, y, x1, y1, n}; return "ok"; }
+            if (c == "back") { a.back.insert(f); return "ok"; }
+            if (c == "key") { in >> s; a.keys[f].push_back(s); return "ok"; }
+            if (c == "shot") { in >> s; a.shots.insert(f); shot_to = s; return "ok"; }      // the next frame, to build/host/<s>.png
+            if (c == "cafe") return Remote::hex(cafe_ticked == cur_frame ? my_cafe : 0) + (cafe_open == cur_frame ? " open" : " busy");
+            if (c == "raid") return Remote::hex(raid_open == cur_frame ? my_raid : 0);
+            if (c == "clock") { in >> x; m.clock_us += i64(double(x) * 1e6); skipped += i64(x); return "ok"; }     // seconds go by at once
+            if (c == "sounds") { std::string o; for (; sounds_told < java.events.size(); sounds_told++) { auto& e = java.events[sounds_told]; if (e.what == "effect") o += (o.empty() ? "" : " ") + e.file; } return o; }
+            if (c == "screen") {     // the elements the last frame drew and the player can see: class,x,y,w,h,address (ScreenElement::localToGlobalCoords)
+                std::string o; std::map<u32, bool> had;
+                for (u32 e : remote.seen["_ZN13ScreenElement5paintEP14CapcomGraphics"]) {
+                    if (std::exchange(had[e], true)) continue;
+                    i32 x = 0, y = 0; bool shown = true; int deep = 0;
+                    for (u32 q = e; q && deep < 20; q = m.r32(q + 0x20), deep++) {
+                        u32 bits = m.r32(q + 0x14), an = bits >> 8 & 255; i32 w = i32(m.r32(q + 0xc)), h = i32(m.r32(q + 0x10));
+                        shown = shown && (bits & 255); x += i32(m.r32(q + 4)); y += i32(m.r32(q + 8));
+                        x -= an & 0x10 ? w / 2 : an & 0x20 ? w : 0; y -= an & 2 ? h / 2 : an & 4 ? h : 0;
+                    }
+                    i32 w = i32(m.r32(e + 0xc)), h = i32(m.r32(e + 0x10));
+                    if (!shown || w <= 0 || h <= 0 || x >= a.w || y >= a.h || x + w <= 0 || y + h <= 0) continue;
+                    static std::map<u32, std::string> names;                // a class by its vtable
+                    u32 vt = m.r32(e); auto& n = names[vt];
+                    if (n.empty()) { n = m.where(vt); n = n.substr(0, n.find('+')); if (auto k = n.find("_ZTV"); k != n.npos) n = n.substr(n.find_first_not_of("0123456789", k + 4)); }
+                    o += (o.empty() ? "" : " ") + n + "," + std::to_string(x) + "," + std::to_string(y) + "," + std::to_string(w) + "," + std::to_string(h) + "," + std::to_string(e);
+                }
+                return o;
+            }
+            if (c == "anims") { std::string o; for (auto& [k, v] : anims) if (v.drawn >= 0) o += (o.empty() ? "" : " ") + k; return o; }
+            throw Error("unknown command " + c);
+        };
         auto render_start = Clock::now();
-        for (int f = 0; a.play || f < a.frames; f++) {
+        for (int f = 0; a.play || a.remote || f < a.frames; f++) {
+            java.frame = f;                              // a script's call belongs to the frame that comes
+            if (!remote.ask(f)) break;
             auto t_begin = Clock::now();                 // this frame's work starts: input, render, swap
             if (a.window && !win.pump()) { if (player || !a.save_dir.empty()) save_cafe(f); break; }
             refit(f);
@@ -908,7 +984,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
                 if (!cafe_state) std::printf("frame %d: no cafe screen yet, no customer spawned\n", f);
                 else { m.call("_ZN13GameStateCafe13spawnCustomerEb", {cafe_state, u32(a.spawn_arg)}); spawned++; }
             }
-            cur_frame = f;
+            cur_frame = m.cover_now = java.frame = f;
             if (java.sound_ready && !resumed) {
                 // ZombieCafeAndroid.onResume: the Java starts music 0 itself (fromNative_startMusic(0) loads
                 // "Zombie Theme V1.ogg") and turns the native sound manager on. Done once the game's sound exists.
@@ -944,9 +1020,13 @@ static int zc_run(int argc, char** argv, bool restarted) {
             if (m.trace && a.trace >= 0) { std::fclose(m.trace); m.trace = nullptr; }
             if (a.shots.count(f)) {
                 char p[512]; std::snprintf(p, sizeof p, "%s/%s_f%04d.png", out.c_str(), a.name.c_str(), f);
+                if (!shot_to.empty()) { std::snprintf(p, sizeof p, "%s/%s.png", out.c_str(), shot_to.c_str()); shot_to.clear(); }
                 gl.screenshot(p, a.w, a.h);
                 std::printf("frame %d: screenshot, %d draws\n", f, gl.frame_draws);
             }
+            if (!a.record.empty()) audio.advance(1 / 60.0);
+            remote.frame_done();
+            if (a.cover && f % 300 == 299) m.cover_trim();
             if (a.finish) gl.finish();
             win.swap();
             auto ts = Clock::now();
@@ -1033,7 +1113,13 @@ static int zc_run(int argc, char** argv, bool restarted) {
            << ", \"sound_log\": [" << [&] {
             std::string o; for (size_t i = 0; i < java.sounds.size() && i < 5000; i++) o += (i ? ", " : "") + jstr(java.sounds[i]); return o; }() << "]" << ", \"textures_uploaded\": " << gl.tex_uploads
                << ", \"hd_loaded\": " << gl.hd_loaded << ", \"hd_missing\": " << gl.hd_missing << ", \"hd_ms\": " << gl.hd_load_ms
-           << ", \"heap_used\": " << m.heap_used() << ", \"live_java_objects\": " << vm.live() << ", \"stop\": " << jstr(stop) << ",\n \"rows\": [";
+           << ", \"sound_events\": [" << [&] {
+            std::string o; for (auto& e : java.events) o += (o.empty() ? "" : ", ") + ("[" + std::to_string(e.frame)) + ", " + jstr(e.what) + ", " + std::to_string(e.id) + ", " + jstr(e.file) + ", " + std::to_string(e.vol) + "]"; return o; }()
+           << "], \"animations\": {" << [&] {
+            std::string o; for (auto& [k, v] : anims) if (!k.empty()) o += (o.empty() ? "" : ", ") + jstr(k) + ": [" + std::to_string(v.made) + ", " + std::to_string(v.drawn) + "]"; return o; }()
+           << "}, \"functions\": {" << [&] {
+            std::string o; for (auto& [k, v] : m.covered) o += (o.empty() ? "" : ",\n  ") + jstr(v.name) + ": " + std::to_string(v.first); return o; }()
+           << "}, \"heap_used\": " << m.heap_used() << ", \"live_java_objects\": " << vm.live() << ", \"stop\": " << jstr(stop) << ",\n \"rows\": [";
         for (size_t i = 0; i < rows.size(); i++) {
             char b[260];
             std::snprintf(b, sizeof b, "%s\n  [%d, %.3f, %.3f, %.3f, %d, %d, %llu, %llu, %.3f, %llu]", i ? "," : "", rows[i].frame, rows[i].wall,

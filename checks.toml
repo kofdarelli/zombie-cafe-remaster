@@ -44,3 +44,17 @@ cmd     = ["{python}", "tools/check_pc_layer.py", "{out}"]
 pass    = "^MATCH"
 est     = 25
 serial  = true
+
+[[job]]
+name    = "sound-raid"
+tier    = "quick"
+cmd     = ["{python}", "tools/check_sound.py", "{out}", "raid"]
+pass    = "^MATCH"
+est     = 20
+
+[[job]]
+name    = "sound-table"
+tier    = "full"
+cmd     = ["{python}", "tools/check_sound.py", "{out}", "table"]
+pass    = "^MATCH"
+est     = 50
