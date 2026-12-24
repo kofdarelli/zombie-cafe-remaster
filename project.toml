@@ -15,7 +15,7 @@ windows = true
 mac = true            # Apple Silicon (arm64), owner 2026-12-22
 linux = false
 android = true
-ios = false
+ios = true
 
 [engine]
 name = "route-b"

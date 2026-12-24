@@ -545,7 +545,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
             sfs::create_directories(sd, ec);
             pc_file = sd + "/pc_options.txt";
             slot_dirs = {sd, sd + "_2", sd + "_3"};      // the first slot is the folder used before there were slots
-#ifndef __ANDROID__
+#ifndef RB_PHONE
             pc.load(pc_file);                            // none kept (every test run by default): the defaults
             sd = slot_dirs[size_t(pc.slot - 1)];
             sfs::create_directories(sd, ec);
@@ -589,7 +589,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
         if (a.window && pc.fullscreen) pc.fullscreen = win.fullscreen(true);
         GLES gl(m);
         gl.install();
-#ifndef __ANDROID__
+#ifndef RB_PHONE
         gl.hd_dir = !a.hd_dir.empty() ? a.hd_dir : a.play && !a.named ? G + "/data/hd" : "";     // the HD pictures, when
                                                       // this copy has them; test runs draw the originals unless told
         if (gl.hd_dir.empty() || !std::filesystem::is_directory(gl.hd_dir)) gl.hd_dir.clear();
@@ -699,7 +699,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
         PageView page; int page_loaded = 0;
         bool restart = false; int hud_wait = 0;
         auto page_up = [&] { return java.page_shown && quit.ready; };
-#ifndef __ANDROID__
+#ifndef RB_PHONE
         quit.options_button = true;
 #endif
         const int first_slot = pc.slot;
@@ -841,7 +841,11 @@ static int zc_run(int argc, char** argv, bool restarted) {
             throw Error("unknown command " + c);
         };
         auto render_start = Clock::now();
+        int now = 0; Clock::time_point left;             // the phone's owner goes elsewhere: save, silence, and take the time up again after
+        win.on_leave = [&] { left = Clock::now(); if (player || !a.save_dir.empty()) save_cafe(now); audio.pause_all(true); std::printf("frame %d: the app left the screen\n", now); };
+        win.on_return = [&] { render_start += Clock::now() - left; audio.pause_all(false); std::printf("frame %d: the app is back\n", now); };
         for (int f = 0; a.play || a.remote || f < a.frames; f++) {
+            now = f;
             java.frame = f;                              // a script's call belongs to the frame that comes
             if (!remote.ask(f)) break;
             auto t_begin = Clock::now();                 // this frame's work starts: input, render, swap
@@ -898,7 +902,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
             // Back: ZombieCafeAndroid.onBackPressed calls HandleBackButton(); when it says true (and no dialog is up)
             // the Java opens its quit dialog. That dialog cannot be cancelled on a phone, so Back does nothing while it
             // is open; on a PC Esc there answers No (default, not asked: what Esc means in a desktop dialog).
-#ifndef __ANDROID__
+#ifndef RB_PHONE
             if (auto it = a.calls.find(f); it != a.calls.end())
                 for (auto& c : it->second) {
                     std::stringstream l(c); std::string sym, x; std::getline(l, sym, ',');
@@ -940,7 +944,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
             for (int k = 0; k < presses; k++) {
                 if (options.open) { options.back(); continue; }
                 if (quit.open) {
-#ifndef __ANDROID__
+#ifndef RB_PHONE
                     quit_answer(1, f);
 #endif
                     continue;
@@ -960,7 +964,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
                 if (toxin_shop) m.call("_ZN14BuyToxinDialog15DlcPurchaseFailEPvj16ccDlcFailureCode", {toxin_shop, 0, 0});
                 std::printf("frame %d: toxin shop, product %d: %s\n", f, product, give ? "given" : "nothing sold");
                 toast.say(give ? std::to_string(amount[product]) + " toxin added" :
-#ifdef __ANDROID__
+#ifdef RB_PHONE
                           "Toxin is not sold here"
 #else
                           "Nothing is sold here. PC Options has free toxin."
@@ -1163,6 +1167,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);            // each line reaches the file at once (a crash keeps it)
     return zc_main(__argc, __argv);
 }
+#elif defined(RB_IOS)
+int main(int argc, char** argv) { return rb::ios_main(argc, argv, zc_main); }
 #elif !defined(__ANDROID__)
 int main(int argc, char** argv) { return zc_main(argc, argv); }
 #endif

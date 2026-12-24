@@ -257,3 +257,8 @@ When something was unclear, the option closest to the original was taken.
   reopening. A tutorial left unfinished starts over, on the PC too: the original's own behaviour.
 - 2026-12-24, a private release with the Windows, Mac and Android packages, game files included, in the private repository:
   the user's yes in chat, for that upload.
+- 2026-12-25, an iPhone app: the user's yes in chat. iPhones forbid the JIT, so the framework's interpreter runs the game's code there
+  (same picture on every frame compared, 3000 of 3000 in a full cafe; the library's own software floating point goes to the phone's
+  chip, with the same bits). Defaults, not asked: landscape only; original art, as on Android; a small arrow in the black bar on the left
+  is the Back key iPhones lack; Yes in the quit dialog ends the app; the cafe is saved and the sound stops when the app leaves the
+  screen; the sound follows the phone's silent switch; iOS 15 or newer. The .ipa is not signed: the installing tool does that.
