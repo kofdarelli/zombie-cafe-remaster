@@ -266,3 +266,6 @@ When something was unclear, the option closest to the original was taken.
   is saved then), returning, closing and reopening. Not checked: a real iPhone, its speed, sound by ear.
 - 2026-12-25, the iPhone app joins the v0.1 release, game files included: the user's yes in chat, for that upload. The repository and
   the release are public by then, on the user's word.
+- 2026-12-25, HD art on the iPhone: the user's yes in chat (the first iPhone file had the original art). A cafe needs up to about 700 MB for
+  it, so before each picture the app asks iOS how much it may still take and keeps the original when less than 350 MB would be left; a
+  memory warning from iOS brings the original art back for the rest of that run. Defaults, not asked.

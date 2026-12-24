@@ -85,7 +85,7 @@ struct Args {
     bool second_monitor = false;
     bool hint = false;                      // --hint: paced runs report each frame's work time (not yet shown to help)
     double hint_ms = 16.667;                // its target            // --second-monitor: a --play window on the second monitor (tests)                      // --pace: 60 frames a second as in play, but a test run (fixed length)
-    std::string hd_dir, dump_textures;
+    std::string hd_dir, dump_textures; int hd_room = -1;     // --hd-room MB: as if the app might take this much for HD pictures (a phone's limit)
     bool cover = false, remote = false;     // --cover: which functions, animations and sounds ran; --remote: remote.h
     std::string record;                     // --record-sound F.wav: the mix goes to a file instead of a device
     std::vector<std::string> count;
@@ -119,6 +119,7 @@ static Args parse(int argc, char** argv) {
         else if (k == "--trace") { std::string v = next(); a.trace = v == "all" ? -2 : std::stoi(v); }   // F, or all (the whole run)
         else if (k == "--play") a.play = a.real_clock = true;
         else if (k == "--real-clock") a.real_clock = true;
+        else if (k == "--hd-room") a.hd_room = std::stoi(next());
         else if (k == "--pace") a.pace = true;
         else if (k == "--sound") a.sound = 1;
         else if (k == "--no-sound") a.sound = -1;
@@ -589,11 +590,16 @@ static int zc_run(int argc, char** argv, bool restarted) {
         if (a.window && pc.fullscreen) pc.fullscreen = win.fullscreen(true);
         GLES gl(m);
         gl.install();
-#ifndef RB_PHONE
+#ifndef __ANDROID__
         gl.hd_dir = !a.hd_dir.empty() ? a.hd_dir : a.play && !a.named ? G + "/data/hd" : "";     // the HD pictures, when
                                                       // this copy has them; test runs draw the originals unless told
         if (gl.hd_dir.empty() || !std::filesystem::is_directory(gl.hd_dir)) gl.hd_dir.clear();
         gl.hd_on = !gl.hd_dir.empty() && pc.hd;
+        if (a.hd_room >= 0) gl.hd_room = [&] { u64 all = u64(a.hd_room) << 20, used = gl.hd_bytes(); return all > used ? all - used : 0; };
+#ifdef RB_IOS
+        if (a.hd_room < 0) gl.hd_room = rb::ios_room;
+        win.on_low_memory = [&] { std::printf("iOS wants memory back: original art from here (%llu MB of HD freed)\n", (unsigned long long)(gl.hd_bytes() >> 20)); gl.hd(false); };
+#endif
 #endif
         gl.dump_dir = a.dump_textures;
         m.load(slurp(G + "/original/unpacked/lib/armeabi/libZombieCafeAndroid.so"), 0, "libZombieCafeAndroid.so");
@@ -842,6 +848,7 @@ static int zc_run(int argc, char** argv, bool restarted) {
         };
         auto render_start = Clock::now();
         int now = 0; Clock::time_point left;             // the phone's owner goes elsewhere: save, silence, and take the time up again after
+        if (gl.hd_on) std::printf("HD art: %s\n", gl.hd_dir.c_str());
         win.on_leave = [&] { left = Clock::now(); if (player || !a.save_dir.empty()) save_cafe(now); audio.pause_all(true); std::printf("frame %d: the app left the screen\n", now); };
         win.on_return = [&] { render_start += Clock::now() - left; audio.pause_all(false); std::printf("frame %d: the app is back\n", now); };
         for (int f = 0; a.play || a.remote || f < a.frames; f++) {
@@ -1059,7 +1066,8 @@ static int zc_run(int argc, char** argv, bool restarted) {
                             rows.back().wall, base, (unsigned long long)rows.back().words, us_per_word);
             }
             if (f % 600 == 0)
-                std::printf("frame %d: render %.2f ms (host %.2f ms, %llu calls), swap %.2f ms, %d draws\n", f, rows.back().wall,
+                std::printf("frame %d: HD %llu MB, most %llu MB, %d kept original; render %.2f ms (host %.2f ms, %llu calls), swap %.2f ms, %d draws\n", f,
+                            (unsigned long long)(gl.hd_bytes() >> 20), (unsigned long long)(gl.hd_peak >> 20), gl.hd_refused, rows.back().wall,
                             rows.back().host, (unsigned long long)rows.back().imports, rows.back().swap, gl.frame_draws);
             if ((a.play || a.pace) && a.hint)              // tell the phone the frame's work against its target
                 a.hint = frame_work_hint(std::chrono::duration<double, std::milli>(Clock::now() - t_begin).count(), a.hint_ms);
