@@ -251,3 +251,9 @@ When something was unclear, the option closest to the original was taken.
 
 - 2026-12-24, the bots' engine, packagers, phone run and Mac test script moved to the framework (runtime/host); tools/ keeps only what is Zombie
   Cafe's own. Packages compared before and after: 804 of 805 files the same; README.txt had doubled line ends, now right.
+- 2026-12-24, the Android app carries the game files (tools/package_android.py; default, not asked). Before, a tap on the icon
+  started a silent test run, and files copied in over adb could not be read by the app on Android 17 (folders of the shell user).
+  Checked on the emulator with the phone's own arm64 file: 900 of 900 frames as on the PC; touch, saving, closing and
+  reopening. A tutorial left unfinished starts over, on the PC too: the original's own behaviour.
+- 2026-12-24, a private release with the Windows, Mac and Android packages, game files included, in the private repository:
+  the user's yes in chat, for that upload.

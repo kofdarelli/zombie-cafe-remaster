@@ -1,7 +1,7 @@
 // Android entry: a NativeActivity (no Java code of ours) that runs the same driver as the PC build.
-// The game files live in the app's external files folder (pushed there from the user's own unpacked APK):
-//   <files>/original/unpacked/{lib/armeabi,assets,res/raw}
-// Options come from <files>/args.txt (the same words as on the PC command line). Everything the driver prints goes
+// Tapped by a player: the game files come out of our own APK into the app's private folder, and it plays with sound.
+// A test: <files>/args.txt in the external files folder holds the options (the same words as on the PC command line), and
+// the game files are there too: <files>/original/unpacked/{lib/armeabi,assets,res/raw}. Everything the driver prints goes
 // to logcat under the tag zc_host; results are written to <files>/build/host/.
 #include <android/log.h>
 #include <android/native_window.h>
@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "android_files.h"
 #include "gles.h"
 
 int zc_main(int argc, char** argv);
@@ -78,8 +79,15 @@ void android_main(android_app* app) {
     std::string dir = app->activity->externalDataPath ? app->activity->externalDataPath : "";
     // saves of real play go to the app's private files folder, as the original's getFilesDir (tests keep their own)
     std::string user = app->activity->internalDataPath ? app->activity->internalDataPath : dir;
-    std::vector<std::string> words = {"zc_host", dir, "--user-dir", user};
     std::ifstream f(dir + "/args.txt");
+    bool test = bool(f);
+    if (!test) {
+        std::string error, own = rb::android_game_files(app->activity->assetManager, user, error);
+        if (!error.empty()) std::printf("zc_host: game files: %s\n", error.c_str());
+        if (!own.empty()) dir = own;
+    }
+    std::vector<std::string> words = {"zc_host", dir, "--user-dir", user};
+    if (!test) { words.push_back("--play"); words.push_back("--sound"); }
     for (std::string w; f >> w;) words.push_back(w);
     std::vector<char*> argv;
     for (auto& w : words) argv.push_back(w.data());
