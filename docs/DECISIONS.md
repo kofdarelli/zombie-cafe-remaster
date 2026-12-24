@@ -264,3 +264,5 @@ When something was unclear, the option closest to the original was taken.
   screen; the sound follows the phone's silent switch; iOS 15 or newer. The .ipa is not signed: the installing tool does that.
   Checked in Apple's simulator (iPhone 16, iOS 26.2) on GitHub's Mac: 1150 of 1150 frames as on the PC; touch, Back, leaving (the cafe
   is saved then), returning, closing and reopening. Not checked: a real iPhone, its speed, sound by ear.
+- 2026-12-25, the iPhone app joins the v0.1 release, game files included: the user's yes in chat, for that upload. The repository and
+  the release are public by then, on the user's word.
