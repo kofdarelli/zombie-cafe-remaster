@@ -1,0 +1,78 @@
+name: mac-game-test
+# temporary branch: the Mac program is built, opened as an app and played by a script; deleted afterwards
+on:
+  push:
+    branches: [mac-game-test]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: brew install ninja glfw
+      - name: Build
+        run: |
+          python runtime/host/build.py runtime/host/selftest build/st &
+          python runtime/host/build.py ports/zombie-cafe/host build/zc
+          wait
+          clang -framework ApplicationServices runtime/host/mac_ui.c -o mac_ui
+      - name: Self-test with a real window
+        run: ./build/st/rbhost_selftest --gl
+      - name: Self-contained program
+        run: |
+          set -e
+          mkdir -p out/MacOS out/Frameworks
+          cp build/zc/zc_host out/MacOS/ZombieCafe
+          ref=$(otool -L out/MacOS/ZombieCafe | awk '/libglfw/ {print $1}')
+          cp "$(brew --prefix glfw)/lib/libglfw.3.dylib" out/Frameworks/; chmod u+w out/Frameworks/libglfw.3.dylib
+          install_name_tool -id @executable_path/../Frameworks/libglfw.3.dylib out/Frameworks/libglfw.3.dylib
+          install_name_tool -change "$ref" @executable_path/../Frameworks/libglfw.3.dylib out/MacOS/ZombieCafe
+          codesign --force -s - out/Frameworks/libglfw.3.dylib; codesign --force -s - out/MacOS/ZombieCafe
+          if otool -L out/MacOS/ZombieCafe out/Frameworks/libglfw.3.dylib | grep -E '/opt/homebrew|/usr/local'; then exit 1; fi
+      - name: Screen and permissions on this machine
+        run: |
+          system_profiler SPDisplaysDataType | head -30
+          open -a Calculator; sleep 4
+          ./mac_ui window Calculator && screencapture -x calc.png; ls -la calc.png
+      - name: The app, put together from the encrypted game files
+        env: {KEY: "${{ secrets.MAC_GAME_TEST_KEY }}"}
+        run: |
+          set -e
+          git fetch -q --depth 1 origin mac-game-files; mkdir work
+          for p in $(git ls-tree --name-only FETCH_HEAD | grep ^part_); do git cat-file blob "FETCH_HEAD:$p"; done | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY | tar -xz -C work
+          cp -R out/MacOS out/Frameworks "work/Zombie Cafe.app/Contents/"
+          git cat-file blob FETCH_HEAD:save.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY > save.tar
+          app="work/Zombie Cafe.app"
+          codesign --force -s - "$app/Contents/Frameworks/libglfw.3.dylib"; codesign --force -s - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          mkdir -p shots/sealed; cp -R "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/_CodeSignature" shots/sealed/
+      - name: Play it like a person
+        timeout-minutes: 8
+        run: bash play.sh
+      - name: What macOS says about a downloaded copy
+        if: always()
+        timeout-minutes: 3
+        run: |
+          set +e
+          osascript -e 'quit app "Calculator"'
+          cp -R "work/Zombie Cafe.app" "work/Downloaded.app"
+          xattr -r -w com.apple.quarantine "0083;00000000;Safari;" work/Downloaded.app; echo "marked $?"
+          spctl -a -vv work/Downloaded.app; echo "spctl $?"
+          (open work/Downloaded.app; echo "open $?") & sleep 20
+          screencapture -x shots/98_downloaded.png; echo "picture $?"
+          cp -R work/Downloaded.app work/Broken.app; echo x >> work/Broken.app/Contents/PkgInfo; echo x > work/Broken.app/Contents/Resources/extra
+          codesign --verify --strict work/Broken.app; echo "a changed copy is noticed: $?"
+          exit 0
+      - name: Results, encrypted
+        if: always()
+        env: {KEY: "${{ secrets.MAC_GAME_TEST_KEY }}"}
+        run: tar -cz shots | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -out results.enc -pass env:KEY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: results, path: results.enc, retention-days: 1}
+      - uses: actions/upload-artifact@v4
+        with: {name: mac-program, path: "out", retention-days: 1}

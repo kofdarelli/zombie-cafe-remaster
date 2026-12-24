@@ -231,3 +231,20 @@ When something was unclear, the option closest to the original was taken.
 - `tools/check_sound.py` (checks "sound-raid", quick, and "sound-table", full): a raid and the whole sound table, recorded twice, must be equal files and match
   the mix built from the original sounds. It says nothing about whether a sound fits its moment: that needs ears.
 - Not reached: the marketing intro, seven dialogs, two tasks (guard, steal food), entry by entry proof of the nine data tables.
+
+## The Mac app opened and played on GitHub's Mac (2026-12-24)
+
+- Owner: asked for it to be opened and tested there; on encryption "I don't care about encrypted or not". The game files went up
+  AES-256 encrypted on a temporary branch of the private repo; branches, key and results were deleted afterwards.
+- Seen (evidence B, macos-15, Apple Silicon, no graphics card): the app opened from its package in a real window with HD art; real
+  clicks and keys; F1 options, F2, map, Esc, the quit dialog, full screen and back; closed by the red button; opened again with
+  the same cafe, 72000 s of time passed on; no crash report. 1500 scripted frames: the same draw calls, vertices and Android
+  calls as on Windows, pictures at most 2 colour levels apart, but for 15 pixels in one of three.
+- Fixed: the app's seal was broken (game files added after signing). It is now sealed on the Mac with the game files, and
+  tools/package_mac.py checks every file against the seal. build/mac_sealed holds the sealed program for repackaging.
+  A copy marked as downloaded now gets "Apple could not verify", which System Settings > Privacy & Security > Open Anyway passes.
+- Fixed: full screen on a Mac is Ctrl+Cmd+F (default, not asked); F11 is macOS's Show Desktop. The PC options box works too.
+- Not a fault: leaving during the tutorial starts the game over; Windows does the same, by the game's own code.
+- Not covered: shop and cookbook on the Mac (Back on the map led to the menu, so the script was no longer in the cafe), sound
+  heard by a person, Retina, speed and drawing with a real graphics card, the Open Anyway click itself.
+- tools/mac_test/ keeps the script and the workflow for the next time (the files must go up again: ask first).
