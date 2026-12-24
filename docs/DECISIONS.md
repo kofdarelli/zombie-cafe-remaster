@@ -248,3 +248,6 @@ When something was unclear, the option closest to the original was taken.
 - Not covered: shop and cookbook on the Mac (Back on the map led to the menu, so the script was no longer in the cafe), sound
   heard by a person, Retina, speed and drawing with a real graphics card, the Open Anyway click itself.
 - tools/mac_test/ keeps the script and the workflow for the next time (the files must go up again: ask first).
+
+- 2026-12-24, the bots' engine, packagers, phone run and Mac test script moved to the framework (runtime/host); tools/ keeps only what is Zombie
+  Cafe's own. Packages compared before and after: 804 of 805 files the same; README.txt had doubled line ends, now right.

@@ -23,7 +23,6 @@ class Zc(Game):
         if copy:
             for x in ("", "_2", "_3"): shutil.rmtree(str(self.saves) + x, ignore_errors=True)
             if save: shutil.copytree(save, self.saves)
-        self.vt = {}
         super().__init__(EXE, GAME, "--name", "bot_" + name, "--save-dir", str(self.saves), *([] if "--record-sound" in options else ["--no-sound"]), *options)
         self.saw = {}                               # class -> frame it was first seen on the screen after a run()
         for s in (PAINT, CHAR): self.watch(s)
@@ -32,14 +31,6 @@ class Zc(Game):
         f = super().run(frames)
         for e in self.elements(): self.saw.setdefault(e[0], f)
         return f
-
-    def cls(self, obj):
-        """the class of a C++ object, from its vtable's symbol"""
-        v = self.word(obj)
-        if v not in self.vt:
-            n = self.ask("at", hex(v)).split("+")[0]; n = n[n.find("_ZTV") + 4:] if "_ZTV" in n else "?"
-            self.vt[v] = n.lstrip("0123456789")
-        return self.vt[v]
 
     def elements(self):
         """what the player sees after the last frame: (class, x, y, w, h, address), in drawing order"""
