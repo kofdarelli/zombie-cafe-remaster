@@ -269,3 +269,5 @@ When something was unclear, the option closest to the original was taken.
 - 2026-12-25, HD art on the iPhone: the user's yes in chat (the first iPhone file had the original art). A cafe needs up to about 700 MB for
   it, so before each picture the app asks iOS how much it may still take and keeps the original when less than 350 MB would be left; a
   memory warning from iOS brings the original art back for the rest of that run. Defaults, not asked.
+  Checked in Apple's simulator: 1150 of 1150 frames as on the PC, up to 622 MB of HD, a memory warning brings the original art back.
+  Not checked: a real iPhone's memory and speed.
