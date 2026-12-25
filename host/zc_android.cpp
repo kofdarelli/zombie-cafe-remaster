@@ -40,6 +40,7 @@ static void* log_thread(void*) {
 static void on_cmd(android_app* app, int32_t cmd) {
     if (cmd == APP_CMD_INIT_WINDOW) g_window = app->window != nullptr;
     else if (cmd == APP_CMD_TERM_WINDOW) g_window = false;
+    else if (cmd == APP_CMD_LOW_MEMORY) rb::android_low_memory();
 }
 
 static int32_t on_input(android_app*, AInputEvent* e) {

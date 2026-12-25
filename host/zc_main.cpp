@@ -590,16 +590,18 @@ static int zc_run(int argc, char** argv, bool restarted) {
         if (a.window && pc.fullscreen) pc.fullscreen = win.fullscreen(true);
         GLES gl(m);
         gl.install();
-#ifndef __ANDROID__
         gl.hd_dir = !a.hd_dir.empty() ? a.hd_dir : a.play && !a.named ? G + "/data/hd" : "";     // the HD pictures, when
                                                       // this copy has them; test runs draw the originals unless told
         if (gl.hd_dir.empty() || !std::filesystem::is_directory(gl.hd_dir)) gl.hd_dir.clear();
         gl.hd_on = !gl.hd_dir.empty() && pc.hd;
         if (a.hd_room >= 0) gl.hd_room = [&] { u64 all = u64(a.hd_room) << 20, used = gl.hd_bytes(); return all > used ? all - used : 0; };
+#ifdef RB_PHONE
 #ifdef RB_IOS
         if (a.hd_room < 0) gl.hd_room = rb::ios_room;
-        win.on_low_memory = [&] { std::printf("iOS wants memory back: original art from here (%llu MB of HD freed)\n", (unsigned long long)(gl.hd_bytes() >> 20)); gl.hd(false); };
+#else
+        if (a.hd_room < 0) gl.hd_room = rb::android_room;
 #endif
+        win.on_low_memory = [&] { std::printf("the phone wants memory back: original art from here (%llu MB of HD freed)\n", (unsigned long long)(gl.hd_bytes() >> 20)); gl.hd(false); };
 #endif
         gl.dump_dir = a.dump_textures;
         m.load(slurp(G + "/original/unpacked/lib/armeabi/libZombieCafeAndroid.so"), 0, "libZombieCafeAndroid.so");

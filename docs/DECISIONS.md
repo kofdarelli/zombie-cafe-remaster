@@ -271,3 +271,7 @@ When something was unclear, the option closest to the original was taken.
   memory warning from iOS brings the original art back for the rest of that run. Defaults, not asked.
   Checked in Apple's simulator: 1150 of 1150 frames as on the PC, up to 622 MB of HD, a memory warning brings the original art back.
   Not checked: a real iPhone's memory and speed.
+- 2026-12-25, HD art on Android too: the user's request in chat. The same rule as on the iPhone, with the memory Android reports as free
+  (less 400 MB for the system). Android now also saves the cafe and stops the sound when the app leaves the screen (not asked; the
+  iPhone version does it). Checked on the emulator with the phones' own arm64 file: updating over the old app keeps the save, 1150 of
+  1150 frames as on the PC with HD and with a 600 MB limit, touch, leaving and returning. Not checked: a real phone.
