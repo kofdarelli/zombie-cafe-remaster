@@ -12,7 +12,7 @@ The repository itself holds no game files; the downloads are complete and need n
 ## What works
 
 - Windows, Mac (Apple Silicon), Android and iPhone, drawing the same frames for the same clicks.
-- HD art on Windows and Mac, switchable at any moment.
+- HD art; on Windows and Mac it can be switched off and on at any moment.
 - PC options in the game's own style: full screen, mute, game speed, save slots, changeable keys, mouse wheel.
 - Raids on the built-in enemy cafes. Friends, gifts, ads and purchases needed servers that are gone.
 
